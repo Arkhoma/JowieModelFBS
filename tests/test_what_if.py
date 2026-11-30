@@ -229,16 +229,19 @@ def test_a_team_with_nothing_left_has_no_path_section(live):
     assert 'aria-labelledby="path"' not in html
 
 
+def _bubble_teams(data, *, still_playing: bool) -> list[str]:
+    """Teams whose odds hinge on someone ELSE's game, split by whether the
+    team itself has a game left."""
+    return [t for t in data.playoff_odds.made_field
+            if 0 < data.scenarios.made_odds(t) < 100
+            and bool(data.scenarios.team_games(t)) == still_playing
+            and data.scenarios.rooting_guide(t, include_own=False)]
+
+
 def test_team_page_shows_records_games_and_a_rooting_guide(live):
-    # A team whose odds hinge on someone ELSE's game (its own are in the table).
-    # It must still have a game of its own: with none left there is no path
-    # section at all (see team_path), late in the season most bubble teams.
-    bubble = [t for t in live.playoff_odds.made_field
-              if 0 < live.scenarios.made_odds(t) < 100
-              and live.scenarios.team_games(t)
-              and live.scenarios.rooting_guide(t, include_own=False)]
+    bubble = _bubble_teams(live, still_playing=True)
     if not bubble:
-        pytest.skip("no team's odds currently hinge on someone else's game")
+        pytest.skip("no team still playing has odds that hinge on someone else's game")
     team = bubble[0]
     html = _render("team.html", "rankings", **team_context(live, team))
     assert 'aria-labelledby="path"' in html
@@ -248,3 +251,18 @@ def test_team_page_shows_records_games_and_a_rooting_guide(live):
     assert re.search(r'team-lead">(vs|at)</span>', section)           # logo, then vs/at, then name
     for bullet in re.findall(r"<li>.*?</li>", section, re.S):
         assert "logo-slot" not in bullet                              # no logos in sentences
+
+
+def test_a_team_with_no_games_left_still_gets_a_rooting_guide(live):
+    # Season over for them, fate in other people's hands: the guide is the
+    # whole point, so the section shows without the record/game tables.
+    finished = _bubble_teams(live, still_playing=False)
+    if not finished:
+        pytest.skip("no finished team's odds currently hinge on someone else's game")
+    team = finished[0]
+    row = next(r for r in live.rankings if r["team"] == team)
+    path = team_path(live, team, row["wins"], row["losses"])
+    assert path is not None and path["games"] == [] and path["rooting"]
+    html = _render("team.html", "rankings", **team_context(live, team))
+    assert "Who to root for" in html and "has no games left" in html
+    assert "By final record" not in html and "Remaining games" not in html

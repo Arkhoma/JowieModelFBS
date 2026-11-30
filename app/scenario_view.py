@@ -30,21 +30,29 @@ def n_sims(data) -> int:
 
 def team_path(data, team: str, wins: int, losses: int) -> dict | None:
     """One team's route to the 12-team field, or None when there is
-    nothing to say (no scenarios for the season, or no games left)."""
+    nothing to say: no scenarios for the season, or no games left AND
+    nobody else's game moves its odds (already locked in or out).
+
+    A team whose own season is over can still hinge on other games; it
+    gets the path with an empty record/game list and just the rooting guide.
+    """
     scenarios = data.scenarios
     if scenarios is None:
         return None
     games = scenarios.team_games(team)
-    if not games:
+    baseline = scenarios.made_odds(team)
+    rooting = ([_root_row(r) for r in
+                scenarios.rooting_guide(team, include_own=False)]
+               if baseline > 0 else [])
+    if not games and not rooting:
         return None
     records = scenarios.by_final_record(team, wins, losses)
-    baseline = scenarios.made_odds(team)
-    best = records[0]
+    best = records[0] if records else None
     return {
         "baseline": baseline,
         "n_sims": n_sims(data),
         "records": records,
-        "best_record": f"{best.wins}-{best.losses}",
+        "best_record": f"{best.wins}-{best.losses}" if best else None,
         # Zero in every simulated season, however the schedule ends.
         "out_of_reach": baseline == 0 and all(not r.playoff for r in records),
         "games": [{
@@ -56,9 +64,7 @@ def team_path(data, team: str, wins: int, losses: int) -> dict | None:
             "if_win": g.if_win,
             "if_lose": g.if_lose,
         } for g in games],
-        "rooting": ([_root_row(r) for r in
-                      scenarios.rooting_guide(team, include_own=False)]
-                     if baseline > 0 else []),
+        "rooting": rooting,
     }
 
 

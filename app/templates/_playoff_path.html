@@ -13,6 +13,7 @@
   </p>
   {% endif %}
 
+  {% if path.games %}
   <div class="path-grid mt-4">
     <div class="overflow-x-auto">
       <table class="stat-table w-full text-sm">
@@ -66,6 +67,12 @@
       </table>
     </div>
   </div>
+  {% else %}
+  <p class="text-sm mt-2">
+    {{ team }} has no games left, so its own results are settled. What happens
+    in other games decides the rest.
+  </p>
+  {% endif %}
 
   {% if path.rooting %}
   <h4 class="eyebrow mt-5 mb-1">Who to root for</h4>
