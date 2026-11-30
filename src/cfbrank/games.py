@@ -219,13 +219,7 @@ def load_remaining_schedule(
     opposite set of rows. Bowls that haven't been matched up yet
     ("TBD" vs "TBD") are dropped, same as any other unusable row.
     """
-    path = directory / f"schedules_{season}.csv"
-    if not path.exists():
-        raise FileNotFoundError(
-            f"No schedule file for {season} at {path}. "
-            "Run: python tools/fetch_mirror.py"
-        )
-    rows = _read_rows(path)
+    rows = _read_season_rows(season, directory)
     games = [g for g in map(_row_to_scheduled_game, rows) if g is not None]
     games.sort(key=lambda g: (g.week, g.kickoff or datetime.max.replace(
         tzinfo=timezone.utc)))
@@ -247,13 +241,18 @@ def _info_rows(season: int, directory: Path) -> list[dict[str, str]]:
             and r.get("season_type") == POSTSEASON]
 
 
-def _cfbd_rows(season: int, directory: Path) -> list[dict[str, str]]:
-    """Postseason rows from a CFBD /games dump, mapped to mirror columns."""
+def _cfbd_games(season: int, directory: Path) -> list[dict]:
+    """A season's CFBD /games dump (see tools/fetch_cfbd.py), or []."""
     path = directory.parent / str(season) / "games.json.gz"
     if not path.exists():
         return []
     with gzip.open(path, "rt", encoding="utf-8") as handle:
-        games = json.load(handle)
+        return json.load(handle)
+
+
+def _cfbd_rows(season: int, directory: Path) -> list[dict[str, str]]:
+    """Postseason rows from a CFBD /games dump, mapped to mirror columns."""
+    games = _cfbd_games(season, directory)
     return [{
         "game_id": str(g.get("id", "")),
         "season": str(g.get("season", season)),
@@ -272,6 +271,51 @@ def _cfbd_rows(season: int, directory: Path) -> list[dict[str, str]]:
         "away_conference": g.get("awayConference") or "",
         "notes": g.get("notes") or "",
     } for g in games if g.get("seasonType") == POSTSEASON]
+
+
+def _with_cfbd_scores(rows: list[dict[str, str]], season: int,
+                      directory: Path) -> list[dict[str, str]]:
+    """Fill scores the mirror hasn't published yet from the CFBD dump.
+
+    The mirror lags: its last commit can land while Saturday's late games
+    are still being played, and the next one may be a day or two away.
+    Until it catches up those games would look unplayed (missing from the
+    ratings, still "remaining" in the projections). CFBD publishes finals
+    within hours, and the weekly build already downloads it, so a row with
+    a blank score takes CFBD's final when CFBD says the game is over.
+
+    Only blanks are filled; a score the mirror already has always wins.
+    `completed` is required because CFBD reports running scores mid-game.
+    """
+    finals = {
+        str(g["id"]): (g["homePoints"], g["awayPoints"])
+        for g in _cfbd_games(season, directory)
+        if g.get("completed")
+        and g.get("homePoints") is not None and g.get("awayPoints") is not None
+    }
+    filled = []
+    for row in rows:
+        score = finals.get(row.get("game_id", ""))
+        if score and (_blank(row.get("home_points")) or _blank(row.get("away_points"))):
+            row = {**row, "home_points": str(score[0]), "away_points": str(score[1])}
+        filled.append(row)
+    return filled
+
+
+def _read_season_rows(season: int, directory: Path) -> list[dict[str, str]]:
+    """A season's schedule rows, newest results included.
+
+    The one door both `load_season` (played games) and
+    `load_remaining_schedule` (unplayed ones) go through, so a game can't be
+    "played" to one and "remaining" to the other.
+    """
+    path = directory / f"schedules_{season}.csv"
+    if not path.exists():
+        raise FileNotFoundError(
+            f"No schedule file for {season} at {path}. "
+            "Run: python tools/fetch_mirror.py"
+        )
+    return _with_cfbd_scores(_read_rows(path), season, directory)
 
 
 def _with_divisions(rows: list[dict[str, str]],
@@ -323,13 +367,7 @@ def _renumber_postseason(games: list[Game]) -> list[Game]:
 
 def load_season(season: int, directory: Path = RAW_SCHEDULES) -> list[Game]:
     """Load all completed, rated games for one season, postseason included."""
-    path = directory / f"schedules_{season}.csv"
-    if not path.exists():
-        raise FileNotFoundError(
-            f"No schedule file for {season} at {path}. "
-            "Run: python tools/fetch_mirror.py"
-        )
-    rows = _read_rows(path)
+    rows = _read_season_rows(season, directory)
     if not any(r.get("season_type") == POSTSEASON for r in rows):
         seen = {r.get("game_id") for r in rows}
         supplement = _cfbd_rows(season, directory) or _info_rows(season, directory)
