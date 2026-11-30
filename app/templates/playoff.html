@@ -9,8 +9,8 @@
   <div>
     <h2 class="page-title text-3xl sm:text-4xl">{{ season }} Playoff Projection</h2>
     <p class="text-sm text-muted mt-1">
-      12-team field, seeded by Resume rank. A fresh field is built for each of
-      2,000 simulated seasons, so every percentage below counts how often it happens.
+      12-team field, seeded by Resume rank, rebuilt in each of 2,000 simulated
+      seasons. Every percentage is how often it happens.
     </p>
   </div>
   {% call(s) season_menu() %}{{ playoff_url(s) }}{% endcall %}
@@ -18,9 +18,8 @@
 
 {% if season_complete %}
 <p class="retro-card p-3 mb-6 text-sm">
-  <strong>Season complete.</strong> This is the field and odds the model gives
-  today's 12-team format using {{ season }}'s final ratings &mdash; a what-if,
-  not what actually happened.
+  <strong>Season complete.</strong> The field and odds today's 12-team format
+  gives from {{ season }}'s final ratings: a what-if, not what happened.
 </p>
 {% endif %}
 
@@ -135,9 +134,8 @@
 <div class="mt-8">
   <h3 class="page-title text-xl mb-1">Games That Matter Most</h3>
   <p class="text-sm text-muted mb-3 max-w-3xl">
-    The remaining games that move the most playoff odds, across the whole field,
-    not just the teams playing. A toss-up that decides a bid ranks high; a blowout
-    ranks near zero.
+    The remaining games that move the most playoff odds across the whole field.
+    A toss-up that decides a bid ranks high; a blowout ranks near zero.
   </p>
   <div class="overflow-x-auto retro-card">
     <table class="stat-table w-full text-sm">
@@ -170,25 +168,25 @@
     </table>
   </div>
   <p class="text-xs text-muted mt-2">
-    Every game this week, in order, is on <a href="{{ nav.slate }}" class="underline text-brick">This Week</a>.
+    Every game this week is on <a href="{{ nav.slate }}" class="underline text-brick">This Week</a>.
   </p>
 </div>
 {% endif %}
 
 <p class="text-xs text-muted mt-4">
   2026&ndash;27 format. Auto bids: the ACC, Big Ten, Big 12 and SEC champions
-  (however they rank), the highest-ranked team from the American, Conference USA,
-  MAC, Mountain West, Pac-12 and Sun Belt (it needn't be a champion), and Notre
-  Dame if it ranks in the top 12 &mdash; which leaves 6 at-large spots instead
-  of 7. Seeding is straight by ranking: the four best-ranked teams get byes,
-  and an auto bid ranked outside the top 12 sits at the bottom. Rankings are
-  the Resume ranking, re-run for each simulated season, and "champion" means
-  the best in-conference record in that season &mdash; so a wide-open race sends
-  different teams in different seasons. The bracket above is the 12 teams most
-  often in the field; the four likeliest byes take seeds 1&ndash;4 and the rest
-  are ordered by the average seed they got when they made it. The odds count
-  every simulated season, including the ones where someone not shown here gets in.
-  Older seasons are what-ifs under these rules.
+  (however they rank); the top-ranked team from the American, Conference USA,
+  MAC, Mountain West, Pac-12 and Sun Belt (needn't be a champion); and Notre
+  Dame if it ranks in the top 12, leaving 6 at-large spots instead of 7. Seeding
+  is straight by rank: the top four get byes, and an auto bid ranked outside the
+  top 12 sits at the bottom. Rank is the Resume rank, re-run in each simulated
+  season, and "champion" means the best in-conference record that season
+  (head-to-head breaks ties), so a
+  wide-open race sends different teams in different seasons. The bracket shows
+  the 12 teams most often in the field: the four likeliest byes take seeds
+  1&ndash;4, the rest by average seed when they got in. Odds count every
+  simulated season, including ones where someone not shown gets in. Older
+  seasons are what-ifs under these rules.
 </p>
 
 {% endif %}

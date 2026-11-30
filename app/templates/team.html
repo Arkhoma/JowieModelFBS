@@ -17,7 +17,7 @@
   <div class="flex flex-wrap items-center gap-2">
     {% call(s) season_menu(only=team_seasons) %}{{ team_url(team, s) }}{% endcall %}
     <a href="{{ rank_url(season, 'predictive') }}"
-       class="retro-btn retro-btn-ghost px-3 py-1.5 text-sm">&larr; Rankings</a>
+       class="retro-btn retro-btn-ghost px-3 py-1.5 text-sm">&larr; Ratings</a>
   </div>
 </div>
 
@@ -71,9 +71,8 @@
     {% for line in form.shifts %}<li>{{ line }}</li>{% endfor %}
   </ul>
   <p class="text-xs text-muted mt-2">
-    Check the bars before trusting this: one big game can carry a flag. If most of the
-    bars after the dashed line sit inside the shaded band, the break rests on a game
-    or two.
+    Check the bars: one big game can carry a flag. If most bars after the dashed
+    line sit inside the shaded band, the break rests on a game or two.
   </p>
   {% endif %}
 
@@ -113,15 +112,15 @@
   <p class="text-xs text-muted mt-3">
     Bars show how far each game landed from what the model expected using only
     earlier games; the numbers along the bottom are weeks. The shaded band is one
-    typical miss, and when a team is flagged each chart uses the statistic that
-    triggered the flag, with a dashed line where the break falls. A single game
-    routinely lands {{ form.noise }} points either way{% if form.noise_success %}
-    (or about {{ form.noise_success }} success-rate points){% endif %},
-    so one blowout means little. A team is flagged only when its games split into a
-    before and an after that differ by z&nbsp;&ge;&nbsp;{{ form.flag_z }}, a
-    bar that only about 1 team-season in 100 clears for each test. Most teams,
-    including ones that <em>feel</em> different, will read as steady. This section
-    is context only: it never changes a rating or a prediction.
+    typical miss. A flagged team's charts use the statistic that triggered the
+    flag, with a dashed line at the break. One game routinely lands
+    {{ form.noise }} points either way{% if form.noise_success %}
+    (or about {{ form.noise_success }} success-rate points){% endif %}, so one
+    blowout means little. A team is flagged only when its games split into a
+    before and an after that differ by z&nbsp;&ge;&nbsp;{{ form.flag_z }}, which
+    only about 1 team-season in 100 clears per test. Most teams, even ones that
+    <em>feel</em> different, read as steady. Context only: it never changes a
+    rating or prediction.
   </p>
 
   <details class="mt-3">
@@ -198,8 +197,7 @@
 </div>
 
 <p class="text-xs text-muted mt-4">
-  "Model said" is this same predictor's own win probability for that matchup --
-  for played games, it's graded against what actually happened, not restated after the fact.
+  "Model said" is the model's win probability for that game, not restated after the result.
 </p>
 
 {% endif %}

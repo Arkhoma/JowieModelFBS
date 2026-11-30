@@ -145,7 +145,7 @@ def test_weeks_without_a_line_render_as_dashes_in_every_column_not_blank_cells()
         base_context("slate", 2026, urls=STATIC_URLS, slate=None, record=record))
     week6 = re.search(r"Week 6</th>(.*?)</tr>", html, re.S).group(1)
     assert week6.count("&mdash;") == 3 and "colspan" not in week6   # phone hides one column
-    assert f"fewer than {record['min_lined']} games" in " ".join(html.split())   # ignore line breaks
+    assert f"fewer than {record['min_lined']} lined games" in " ".join(html.split())   # ignore line breaks
 
 
 # --- guards against the three copies of the tuning constants drifting ------

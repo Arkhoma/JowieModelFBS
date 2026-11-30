@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -23,6 +24,7 @@ from app.pages import (  # noqa: E402
 )
 from app.scenario_view import slate, team_path  # noqa: E402
 from build_static_site import STATIC_URLS, _env  # noqa: E402
+from cfbrank.games import is_overdue  # noqa: E402
 
 SEASON = 2026
 
@@ -47,9 +49,14 @@ def _render(template, active, **extra):
 # --- Slate -------------------------------------------------------------
 
 def test_slate_is_only_the_next_weeks_games(live):
-    s = slate(live)
+    now = datetime.now(timezone.utc)
+    s = slate(live, now=now)
     rated = live.predictor.model.ratings
-    upcoming = [g for g in live.remaining if g.home_team in rated and g.away_team in rated]
+    # Games already over (score just not in yet) aren't "next".
+    upcoming = [g for g in live.remaining if g.home_team in rated
+                and g.away_team in rated and not is_overdue(g, now)]
+    if not upcoming:
+        pytest.skip("every remaining game is already over")
     assert s["week"] == min(g.week for g in upcoming)
     assert len(s["rows"]) == sum(g.week == s["week"] for g in upcoming)
     assert {r["week"] for r in s["rows"]} == {s["week"]}
@@ -168,6 +175,23 @@ def test_every_mover_is_a_team_with_a_real_swing(live):
     for game in playoff_context(live)["key_games"]:
         for m in game["movers"]:
             assert abs(m["if_home_wins"] - m["if_away_wins"]) >= 1.0
+
+
+def test_slate_skips_games_that_should_already_be_over(live):
+    # A game whose score hasn't arrived must not pin "This Week" to last week.
+    rated = live.predictor.model.ratings
+    games = [g for g in live.remaining if g.kickoff
+             and g.home_team in rated and g.away_team in rated]
+    first = min(g.week for g in games)
+    later = [g for g in games if g.week > first]
+    if not later:
+        pytest.skip("only one week of games left")
+    now = max(g.kickoff for g in games if g.week == first) + timedelta(hours=5)
+    if min(g.kickoff for g in later) <= now:
+        pytest.skip("the next week starts before this one can be called over")
+    assert slate(live, now=now)["week"] > first
+    before_all = min(g.kickoff for g in games) - timedelta(days=1)
+    assert slate(live, now=before_all)["week"] == first
 
 
 # --- Path to the playoff ---------------------------------------------------

@@ -12,9 +12,10 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from cfbrank.games import load_remaining_schedule, load_season  # noqa: E402
+from cfbrank.games import Game, load_remaining_schedule, load_season  # noqa: E402
 from cfbrank.predict import Predictor  # noqa: E402
 from cfbrank.projection import (  # noqa: E402
+    SeasonSimulation,
     project_all,
     project_conference_races,
     project_team,
@@ -141,6 +142,49 @@ def test_simulated_champions_are_deterministic_for_same_seed(played_2026, sim_20
     a = simulate_conference_champions(conference_of, played_2026, sim_2026, seed=3)
     b = simulate_conference_champions(conference_of, played_2026, sim_2026, seed=3)
     assert a == b
+
+
+# --- tie-breaks: a finished regular season should name its leader ----------
+
+N_TIE_SIMS = 200
+TEAMS = {team: "X" for team in "ABCD"}
+
+
+def _final(home, away):
+    """A finished conference game the HOME team won."""
+    return Game(game_id=f"{home}-{away}", season=2026, week=1, season_type="regular",
+                kickoff=None, home_team=home, away_team=away, home_division="fbs",
+                away_division="fbs", home_points=30, away_points=10,
+                neutral_site=False, conference_game=True, home_conference="X",
+                away_conference="X")
+
+
+def _finished_season(*winner_loser_pairs):
+    played = [_final(w, l) for w, l in winner_loser_pairs]
+    nothing_left = SeasonSimulation(games=[], n_sims=N_TIE_SIMS,
+                                    home_wins=np.zeros((N_TIE_SIMS, 0), dtype=bool))
+    odds = dict(project_conference_races(TEAMS, played, nothing_left)["X"])
+    champions = simulate_conference_champions(TEAMS, played, nothing_left)["X"]
+    return odds, champions
+
+
+def test_head_to_head_names_the_leader_of_a_two_way_tie():
+    # A and B both finish 2-1; A beat B. C and D are 1-2.
+    odds, champions = _finished_season(
+        ("A", "D"), ("B", "D"), ("A", "B"), ("C", "A"), ("B", "C"), ("D", "C"))
+    assert odds["A"] == pytest.approx(100.0) and odds["B"] == 0.0
+    assert set(champions) == {"A"}
+
+
+def test_a_tie_between_teams_that_never_met_stays_a_coin_flip():
+    odds, champions = _finished_season(("A", "C"), ("B", "D"))
+    assert odds["A"] == pytest.approx(50.0) and odds["B"] == pytest.approx(50.0)
+    assert set(champions) == {"A", "B"}
+
+
+def test_a_three_way_cycle_is_not_broken_by_head_to_head():
+    odds, _ = _finished_season(("A", "B"), ("B", "C"), ("C", "A"))
+    assert [odds[t] for t in "ABC"] == pytest.approx([100 / 3] * 3)
 
 
 def test_conference_race_is_deterministic_for_same_seed(remaining_2026, predictor_2026):

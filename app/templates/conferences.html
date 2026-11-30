@@ -22,9 +22,9 @@
   <div>
     <h2 class="page-title text-3xl sm:text-4xl">{{ season }} Conference Races</h2>
     <p class="text-sm text-muted mt-1 max-w-2xl">
-      Odds of finishing with the best record in conference play, from 2,000
-      simulations of the rest of the season. Not the same as winning the
-      title &mdash; divisions, tie-breakers and title games aren't modeled.
+      Odds of finishing first in conference play: best record, ties broken
+      head-to-head. From 2,000 simulations of the rest of the season. Not the
+      same as winning the title: title games and other tie-breakers aren't modeled.
     </p>
   </div>
   {% call(s) season_menu() %}{{ conferences_url(s) }}{% endcall %}
@@ -34,9 +34,9 @@
 <section class="retro-card p-4 mb-8" aria-labelledby="spread-title">
   <h3 id="spread-title" class="section-title text-lg">How Strong Is Each Conference?</h3>
   <p class="text-xs text-muted mb-3">
-    Every member's predictive rank. Box = middle half of the conference,
-    <span class="text-brick font-bold">brick line</span> = median, dot = average,
-    whiskers = best to worst. Further left is stronger. Sorted by median.
+    Every member's predictive rank. Box = middle half, <span class="text-brick font-bold">brick
+    line</span> = median, dot = average, whiskers = best to worst. Further left is
+    stronger. Sorted by average.
   </p>
   <div class="flex justify-between text-xs text-muted mb-1" aria-hidden="true">
     <span>#1 (best)</span><span>#{{ n_teams }}</span>

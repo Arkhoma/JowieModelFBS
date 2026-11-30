@@ -1,4 +1,4 @@
-# CFB Rankings
+# JowieModel FBS
 
 College football ratings with two separate answers, never averaged:
 
@@ -24,11 +24,11 @@ python -m uvicorn app.main:app --port 8421
 
 ## Pages
 
-Every page works for every season since 2014 (season menu top right; the
-nav keeps your season). The header search finds any team, any season
-(try "LSU 2019"), and every team name on the site links to its page.
+Every page works for every season since 2014 (season menu top right). The
+header search finds any team, any season (try "LSU 2019"), and every team
+name links to its page.
 
-- **Rankings**: predictive, resume, offense and defense, sortable by each.
+- **Ratings**: predictive, resume, offense and defense, sortable by each.
 - **Team pages**: record, projection, "Why #N", full schedule vs the model.
 - **Conferences**: conference-race odds plus a box plot of each league's ranks.
 - **Predict**: score, spread, total and win probability for any matchup,
@@ -78,11 +78,11 @@ plain filenames (`team-ohio-state.html`); older ones add the year
 browser from embedded JSON, so there's no server.
 `python tools/check_static_links.py _site` fails on any dead link.
 
-`.github/workflows/publish.yml` does this **every Sunday at 14:00 UTC**
-(9am CDT / 8am CST): fetch new games, run tests, build CSS and site,
-check links, deploy. If any step fails, nothing gets published. One-time setup: push to GitHub, then
-**Settings > Pages > Source: GitHub Actions**. Use **Actions > Run
-workflow** to refresh by hand.
+`.github/workflows/publish.yml` runs **Sunday 14:00 and 23:00 UTC and
+Monday 17:00 UTC**: fetch new games, run tests, build CSS and site, check
+links, deploy. If any step fails, nothing is published. One-time setup:
+push to GitHub, then **Settings > Pages > Source: GitHub Actions**.
+**Actions > Run workflow** refreshes by hand.
 
 ## Data
 

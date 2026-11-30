@@ -9,7 +9,7 @@
   {% if slate %}
   <p class="text-sm text-muted mt-1 max-w-3xl">
     Week {{ slate.week }} of {{ season }}: {{ slate.rows|length }} games, with our pick, the
-    Vegas Script's, and how much each one moves the playoff race. Games that matter most come first.
+    Vegas Script's, and each game's pull on the playoff race. Biggest first.
   </p>
   {% endif %}
 </div>
@@ -17,7 +17,7 @@
 {% if not slate %}
 <p class="retro-card p-4 text-sm">
   No games left to predict. The {{ season }} season is finished, or the next
-  schedule isn't posted yet. Check back when games are on the calendar.
+  schedule isn't posted yet.
 </p>
 {% else %}
 
@@ -63,15 +63,13 @@
 
 <p class="text-xs text-muted mt-4 max-w-3xl">
   <strong>Playoff impact</strong> is how much the result changes teams' odds of
-  making the 12-team field, added up across every team and weighted by how
+  making the 12-team field, summed across every team and weighted by how
   uncertain the game is: a toss-up that decides a bid scores high, a blowout
-  scores near zero. The lines show the teams whose odds move the most.
-  {% if slate.n_sims %}It is read from the same {{ "{:,}".format(slate.n_sims) }} simulated
+  near zero. The lines name the teams whose odds move most.
+  {% if slate.n_sims %}Read from the same {{ "{:,}".format(slate.n_sims) }} simulated
   seasons as the
-  <a href="{{ playoff_url(season) }}" class="underline text-brick">Playoff page</a>,
-  so the numbers always agree.{% endif %}
-  Predictions use the same model as
-  <a href="{{ predict_url(season) }}" class="underline text-brick">Predict</a>.
+  <a href="{{ playoff_url(season) }}" class="underline text-brick">Playoff page</a>.{% endif %}
+  Predictions match <a href="{{ predict_url(season) }}" class="underline text-brick">Predict</a>.
 </p>
 
 {% endif %}

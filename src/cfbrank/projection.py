@@ -181,9 +181,12 @@ def _current_conference_wins(played: list[Game]) -> dict[str, int]:
 def _conference_win_matrices(
     conference_of: dict[str, str], played: list[Game], sim: SeasonSimulation,
 ):
-    """Yield (conference, teams, wins) for every real conference, where
+    """Yield (conference, teams, wins, beat) for every real conference.
+
     `wins` is an n_sims x len(teams) matrix of simulated IN-CONFERENCE
     wins: games already played plus the shared simulation's remainder.
+    `beat[s, i, j]` is True when team i beat team j in a conference game in
+    simulated season s, the raw material for the head-to-head tiebreaker.
 
     The one place that turns the simulation into conference standings, so
     the race odds and the simulated champions can't drift apart.
@@ -215,26 +218,57 @@ def _conference_win_matrices(
                 conf_wins[:, col] = baseline + won.sum(axis=1)
             else:
                 conf_wins[:, col] = baseline
-        yield conf, teams, conf_wins
+        yield conf, teams, conf_wins, _head_to_head(teams, played, sim)
+
+
+def _head_to_head(teams: list[str], played: list[Game],
+                  sim: SeasonSimulation) -> np.ndarray:
+    """n_sims x teams x teams: who beat whom in conference games."""
+    index = {team: i for i, team in enumerate(teams)}
+    beat = np.zeros((sim.n_sims, len(teams), len(teams)), dtype=bool)
+    for g in played:
+        if g.conference_game and g.winner in index and g.loser in index:
+            beat[:, index[g.winner], index[g.loser]] = True
+    for i, sg in enumerate(sim.games):
+        game = sg.game
+        if (game.conference_game and game.home_team in index
+                and game.away_team in index):
+            home, away = index[game.home_team], index[game.away_team]
+            beat[:, home, away] = sim.home_wins[:, i]
+            beat[:, away, home] = ~sim.home_wins[:, i]
+    return beat
+
+
+def _conference_leaders(conf_wins: np.ndarray, beat: np.ndarray) -> np.ndarray:
+    """n_sims x teams bool: who finishes first in each simulated season.
+
+    Best conference record leads. Teams tied on it are separated by
+    head-to-head (the usual first tiebreaker): the tied team with the most
+    wins over the OTHER tied teams. Whatever is still level after that
+    (they never met, or a three-way cycle) stays tied and is split by the
+    callers. Title games and the later tiebreakers aren't modelled.
+    """
+    tied = conf_wins >= conf_wins.max(axis=1, keepdims=True)
+    over_tied = np.einsum("sij,sj->si", beat.astype(np.int16), tied.astype(np.int16))
+    over_tied = np.where(tied, over_tied, -1)
+    return tied & (over_tied == over_tied.max(axis=1, keepdims=True))
 
 
 def project_conference_races(
     conference_of: dict[str, str], played: list[Game], sim: SeasonSimulation,
 ) -> dict[str, list[tuple[str, float]]]:
-    """Per conference: each team's odds of finishing with the most wins
-    IN CONFERENCE games.
+    """Per conference: each team's odds of finishing first in conference
+    play (best in-conference record, ties broken head-to-head).
 
-    This is deliberately not "wins the conference championship" -- actual
-    tie-breakers, divisions and title games vary by conference and aren't
-    modelled here. "Best conference record" is the honest, calculable
-    proxy. Ties split the win credit evenly across the tied teams so each
-    conference's odds sum to 100%.
+    This is deliberately not "wins the conference championship" -- divisions,
+    title games and later tie-breakers vary by conference and aren't
+    modelled here. Whatever head-to-head leaves tied splits the win credit
+    evenly across the tied teams, so each conference's odds sum to 100%.
     """
     results: dict[str, list[tuple[str, float]]] = {}
-    for conf, teams, conf_wins in _conference_win_matrices(conference_of, played, sim):
-        best = conf_wins.max(axis=1, keepdims=True)
-        is_best = conf_wins >= best
-        credit = is_best / is_best.sum(axis=1, keepdims=True)
+    for conf, teams, conf_wins, beat in _conference_win_matrices(conference_of, played, sim):
+        leaders = _conference_leaders(conf_wins, beat)
+        credit = leaders / leaders.sum(axis=1, keepdims=True)
         odds = credit.mean(axis=0) * 100
         results[conf] = sorted(zip(teams, odds.tolist()),
                                key=lambda kv: -kv[1])
@@ -255,13 +289,14 @@ def simulate_conference_champions(
     different teams, and the field should see that, not one
     "likeliest" team repeated every time.
 
-    Co-leaders are separated by a random draw, which hands each its fair
-    share of ties -- the same even split the race odds use.
+    Co-leaders still level after head-to-head are separated by a random
+    draw, which hands each its fair share of ties -- the same even split
+    the race odds use.
     """
     rng = np.random.default_rng(seed)
     champions: dict[str, list[str]] = {}
-    for conf, teams, conf_wins in _conference_win_matrices(conference_of, played, sim):
-        # Jitter stays under one win, so it can only break exact ties.
-        jittered = conf_wins + rng.random(conf_wins.shape) * 0.5
-        champions[conf] = np.array(teams)[jittered.argmax(axis=1)].tolist()
+    for conf, teams, conf_wins, beat in _conference_win_matrices(conference_of, played, sim):
+        leaders = _conference_leaders(conf_wins, beat)
+        draw = np.where(leaders, rng.random(leaders.shape), -1.0)
+        champions[conf] = np.array(teams)[draw.argmax(axis=1)].tolist()
     return champions

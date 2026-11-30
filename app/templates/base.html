@@ -52,7 +52,7 @@
           {# (key, href, full label, short label for phones). Tabs keep the
              season you're browsing; the logo always goes to latest. #}
           {% set tabs = [
-            ('rankings', rank_url(season, 'predictive'), 'Rankings', 'Rankings'),
+            ('rankings', rank_url(season, 'predictive'), 'Ratings', 'Ratings'),
             ('conferences', conferences_url(season), 'Conferences', 'Confs'),
             ('predict', predict_url(season), 'Predict', 'Predict'),
             ('playoff', playoff_url(season), 'Playoff', 'Playoff'),
@@ -75,14 +75,22 @@
   </header>
 
   <main id="main" class="max-w-6xl mx-auto px-4 py-6 sm:py-8">
+    {% if awaiting_scores %}
+    <p role="note" class="retro-card p-3 mb-6 text-sm">
+      <strong>{{ awaiting_scores }} recent {{ "game doesn't" if awaiting_scores == 1 else "games don't" }}
+      have a final score here yet.</strong>
+      The feed is catching up; records and ratings may shift when
+      {{ "it arrives" if awaiting_scores == 1 else "they arrive" }}.
+    </p>
+    {% endif %}
     {% block content %}{% endblock %}
   </main>
 
   <footer class="max-w-6xl mx-auto px-4 py-6 text-xs text-muted text-center border-t border-line mt-12">
     JowieModel FBS &middot; Data: CollegeFootballData and the sportsdataverse mirror
     {% if data_through %}
-    <br>Stats current through {{ data_through }} &middot; refreshed weekly (Sun + Mon).
-    Mid-week games usually appear with the following weekend's update.
+    <br>Stats current through {{ data_through }} &middot; built {{ built_on }}
+    &middot; refreshed every Sunday and Monday. Midweek games appear in the next update.
     {% endif %}
   </footer>
 </body>

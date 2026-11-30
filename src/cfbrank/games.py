@@ -226,6 +226,29 @@ def load_remaining_schedule(
     return games
 
 
+# A game kicked off longer ago than this is over, whatever the feed says.
+GAME_LENGTH = timedelta(hours=4)
+# ...but only a RECENT one is "waiting on a score": an older unscored game
+# (cancelled, forfeited) is settled, not lagging, and must not nag forever.
+SCORE_LAG_WINDOW = timedelta(days=7)
+
+
+def is_overdue(game: ScheduledGame, now: datetime) -> bool:
+    """Kicked off long enough ago that it must be over, scored or not."""
+    return game.kickoff is not None and game.kickoff <= now - GAME_LENGTH
+
+
+def awaiting_scores(remaining: list[ScheduledGame], now: datetime) -> int:
+    """How many games should be over by `now` but still have no final.
+
+    That is the mirror lagging (see `_with_cfbd_scores`), not a game left
+    to play, and the site says so rather than quietly showing a team's
+    record a game behind.
+    """
+    return sum(1 for g in remaining
+               if is_overdue(g, now) and g.kickoff >= now - SCORE_LAG_WINDOW)
+
+
 def _read_rows(path: Path, encoding: str = "utf-8") -> list[dict[str, str]]:
     with path.open(encoding=encoding, newline="") as handle:
         return list(csv.DictReader(handle))
@@ -250,14 +273,13 @@ def _cfbd_games(season: int, directory: Path) -> list[dict]:
         return json.load(handle)
 
 
-def _cfbd_rows(season: int, directory: Path) -> list[dict[str, str]]:
-    """Postseason rows from a CFBD /games dump, mapped to mirror columns."""
-    games = _cfbd_games(season, directory)
-    return [{
+def _cfbd_row(g: dict, season: int, season_type: str) -> dict[str, str]:
+    """One CFBD /games entry, mapped to mirror columns."""
+    return {
         "game_id": str(g.get("id", "")),
         "season": str(g.get("season", season)),
         "week": str(g.get("week", 1)),
-        "season_type": POSTSEASON,
+        "season_type": season_type,
         "start_date": g.get("startDate") or "",
         "neutral_site": str(bool(g.get("neutralSite"))).upper(),
         "conference_game": str(bool(g.get("conferenceGame"))).upper(),
@@ -270,7 +292,50 @@ def _cfbd_rows(season: int, directory: Path) -> list[dict[str, str]]:
         "home_conference": g.get("homeConference") or "",
         "away_conference": g.get("awayConference") or "",
         "notes": g.get("notes") or "",
-    } for g in games if g.get("seasonType") == POSTSEASON]
+    }
+
+
+def _cfbd_rows(season: int, directory: Path) -> list[dict[str, str]]:
+    """Postseason rows from a CFBD /games dump, mapped to mirror columns."""
+    return [_cfbd_row(g, season, POSTSEASON)
+            for g in _cfbd_games(season, directory)
+            if g.get("seasonType") == POSTSEASON]
+
+
+def _with_cfbd_late_games(rows: list[dict[str, str]], season: int,
+                          directory: Path) -> list[dict[str, str]]:
+    """Add regular-season games CFBD lists and the mirror doesn't (yet).
+
+    Conference championship games are only scheduled once the matchup is
+    known, often the Saturday night before, and the mirror can be days
+    behind. Without them This Week, the playoff odds and the Resume ranks
+    are missing games that matter.
+
+    Scope matches the mirror's: games with at least one FBS team. CFBD also
+    lists hundreds of FCS-vs-FCS games the mirror leaves out on purpose;
+    pulling those in would quietly change the ratings. A game is skipped if
+    the mirror already has it (same id, or same teams that week) or if a
+    team is still a placeholder. A running score is not a final.
+    """
+    have_ids = {r.get("game_id") for r in rows}
+    have_matchups = {(r.get("week"), frozenset((r.get("home_team", "").strip(),
+                                                r.get("away_team", "").strip())))
+                     for r in rows}
+    late = []
+    for g in _cfbd_games(season, directory):
+        row = _cfbd_row(g, season, g.get("seasonType") or "regular")
+        divisions = {row["home_division"].lower(), row["away_division"].lower()}
+        teams = (row["home_team"].strip(), row["away_team"].strip())
+        if (g.get("seasonType") != "regular"
+                or row["game_id"] in have_ids
+                or "fbs" not in divisions or not divisions <= RATED_DIVISIONS
+                or not all(teams) or "TBD" in teams
+                or (row["week"], frozenset(teams)) in have_matchups):
+            continue
+        if not g.get("completed"):
+            row["home_points"] = row["away_points"] = ""
+        late.append(row)
+    return rows + late
 
 
 def _with_cfbd_scores(rows: list[dict[str, str]], season: int,
@@ -303,7 +368,7 @@ def _with_cfbd_scores(rows: list[dict[str, str]], season: int,
 
 
 def _read_season_rows(season: int, directory: Path) -> list[dict[str, str]]:
-    """A season's schedule rows, newest results included.
+    """A season's schedule rows, newest results and late-posted games included.
 
     The one door both `load_season` (played games) and
     `load_remaining_schedule` (unplayed ones) go through, so a game can't be
@@ -315,7 +380,8 @@ def _read_season_rows(season: int, directory: Path) -> list[dict[str, str]]:
             f"No schedule file for {season} at {path}. "
             "Run: python tools/fetch_mirror.py"
         )
-    return _with_cfbd_scores(_read_rows(path), season, directory)
+    rows = _with_cfbd_scores(_read_rows(path), season, directory)
+    return _with_cfbd_late_games(rows, season, directory)
 
 
 def _with_divisions(rows: list[dict[str, str]],

@@ -9,6 +9,9 @@ is read from the same simulated seasons as the Playoff page.
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
+from cfbrank.games import is_overdue
 from cfbrank.scenarios import GameImpact, RootFor
 
 KEY_GAMES = 10          # rows in "games that matter most"
@@ -160,12 +163,18 @@ def record_view(record: dict | None) -> dict | None:
     return {**record, "verdict": verdict, "caveat": caveat}
 
 
-def slate(data) -> dict | None:
+def slate(data, now: datetime | None = None) -> dict | None:
     """The next week's games with picks and playoff impact, most important
-    first; None when nothing is left to play (offseason, finished season)."""
+    first; None when nothing is left to play (offseason, finished season).
+
+    Games that should already be over (kicked off hours ago, score not in
+    yet) are not "next": left in, one lagging Saturday-night game pins the
+    slate to last week and hides every game still to come."""
+    now = now or datetime.now(timezone.utc)
     rated = data.predictor.model.ratings
     games = [g for g in data.remaining
-             if g.home_team in rated and g.away_team in rated]
+             if g.home_team in rated and g.away_team in rated
+             and not is_overdue(g, now)]
     if not games:
         return None
     week = min(g.week for g in games)

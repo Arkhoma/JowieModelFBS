@@ -78,9 +78,34 @@ def _render(template, active, data, **extra):
         base_context(active, SEASON, urls=STATIC_URLS, **extra))
 
 
+def test_conference_strength_is_sorted_by_average_not_median():
+    # One strong conference with a bad outlier (median 2, average ~34) must sit
+    # BELOW a steady one (median 11, average 11): the average counts the outlier.
+    rows = [{"conference": c, "rank": r}
+            for c, ranks in (("Lopsided", [1, 2, 100]), ("Steady", [10, 11, 12]))
+            for r in ranks]
+    assert [s["conference"] for s in conference_spread(rows)] == ["Steady", "Lopsided"]
+
+
 def _menu_links(html):
     menu = re.search(r'aria-label="Choose season">(.*?)</nav>', html, re.S)
     return re.findall(r'href="([^"]+)"', menu.group(1))
+
+
+def test_lagging_scores_get_a_notice_with_the_right_grammar(data):
+    def page(n):
+        html = _render("rankings.html", "rankings", data,
+                       **{**rankings_context(data, "predictive"), "awaiting_scores": n})
+        return " ".join(html.split())          # the sentence wraps across lines
+    assert "14 recent games don" in page(14) and "when they arrive" in page(14)
+    assert "1 recent game doesn" in page(1) and "when it arrives" in page(1)
+    assert "recent game" not in page(0)
+
+
+def test_footer_says_when_the_site_was_built(data):
+    html = _render("rankings.html", "rankings", data,
+                   **rankings_context(data, "predictive"))
+    assert "&middot; built " in html and "Stats current through" in html
 
 
 def test_team_page_menu_lists_only_that_teams_fbs_seasons(data):
@@ -104,7 +129,7 @@ def test_team_page_renders_the_form_section_from_real_games(data):
     assert "form-break" not in html
     # one offense bar per game, one defense bar per game with a fitted opponent
     assert bars == len(games) + sum(g.def_miss is not None for g in games)
-    assert "never changes a rating or a prediction" in html
+    assert "never changes a rating or prediction" in " ".join(html.split())   # wraps lines
 
 
 def test_a_flagged_teams_page_marks_the_break_and_names_the_statistic(data):
@@ -316,15 +341,15 @@ def test_conference_spread_stats():
     a, b = conference_spread(rows)
     assert (a["conference"], a["best"], a["q1"], a["median"], a["q3"], a["worst"],
             a["mean"]) == ("A", 1, 3, 5, 7, 9, 5)
-    assert b["conference"] == "B" and b["median"] == 21    # sorted by median
+    assert b["conference"] == "B" and b["median"] == 21    # sorted by average
 
 
 def test_conference_spread_on_real_data(data):
     spread = conference_spread(data.rankings)
     for s in spread:
         assert s["best"] <= s["q1"] <= s["median"] <= s["q3"] <= s["worst"]
-    medians = [s["median"] for s in spread]
-    assert medians == sorted(medians)
+    means = [s["mean"] for s in spread]
+    assert means == sorted(means)
     html = _render("conferences.html", "conferences", data, **conferences_context(data))
     assert html.count('class="spread-box"') == len(spread)
 

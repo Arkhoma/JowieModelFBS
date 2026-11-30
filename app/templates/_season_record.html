@@ -62,16 +62,13 @@
   </details>
 
   <p class="text-xs text-muted mt-3 max-w-3xl">
-    Every pick was made using only the games played before it, the same way the
-    prediction for that game would have appeared on the site. Winners are graded
-    on every game; the comparison with the closing line (the sharpest public
-    number there is) only on games that have one, because lines can be missing.
-    A miss is how far the final margin landed from the number, in points; lower
-    is better. "Lined" means the game has a closing line; a dash means fewer than
-    {{ record.min_lined }} games that week were lined, too few to compare. A single week is a few dozen games, so one week's
-    swing means little. The &plusmn; is the 95% range on the gap. Same method and
-    metrics as the accuracy tables on
-    <a href="{{ nav.about }}" class="underline text-brick">How It Works</a>,
-    which cover 2021&ndash;2025.
+    Each pick uses only games played before it, as the site would have shown it.
+    Winners are graded on every game; the closing-line comparison only on games
+    that have one ("lined"). A miss is how far the final margin landed from the
+    number, in points: lower is better. A dash means fewer than
+    {{ record.min_lined }} lined games that week, too few to compare. One week is
+    a few dozen games, so a single week's swing means little. The &plusmn; is the
+    95% range on the gap. Same method as the accuracy tables on
+    <a href="{{ nav.about }}" class="underline text-brick">How It Works</a>.
   </p>
 </section>

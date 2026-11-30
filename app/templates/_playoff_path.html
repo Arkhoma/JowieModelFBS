@@ -89,12 +89,11 @@
   {% endif %}
 
   <p class="text-xs text-muted mt-3">
-    Read from the same {{ "{:,}".format(path.n_sims) }} simulated seasons as the
+    From the same {{ "{:,}".format(path.n_sims) }} simulated seasons as the
     <a href="{{ playoff_url(season) }}" class="underline text-brick">Playoff page</a>:
-    each row keeps only the seasons where that result happened and counts how many
-    had {{ team }} in the field. A dash means too few simulated seasons ended that
-    way to say. Conference champions and the Resume ranking are rebuilt inside
-    every simulated season, so these odds already account for how everyone else's
-    games fall.
+    each row keeps the seasons where that result happened and counts how many had
+    {{ team }} in the field. A dash means too few seasons ended that way to say.
+    Conference champions and the Resume rank are rebuilt inside every simulated
+    season, so these odds already account for how everyone else's games fall.
   </p>
 </section>

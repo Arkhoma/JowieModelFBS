@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 import statistics
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from functools import lru_cache
 from typing import Callable
 from urllib.parse import quote
@@ -23,7 +24,8 @@ from app.form_view import team_form_context
 from app.logo_view import conference_logo, logo_config, team_logo
 from app.scenario_view import key_games, n_sims, record_view, slate, team_path
 from cfbrank.games import (
-    available_seasons, fbs_seasons, fbs_teams, load_season, season_teams,
+    available_seasons, awaiting_scores, fbs_seasons, fbs_teams,
+    load_remaining_schedule, load_season, season_teams,
 )
 from cfbrank.logos import team_logo_id
 from cfbrank.playoff import FIRST_ROUND
@@ -162,6 +164,20 @@ def _data_through() -> str | None:
     return f"{latest_game:%B} {latest_game.day}, {latest_game.year}"
 
 
+@lru_cache(maxsize=1)
+def _awaiting_scores() -> int:
+    """Recent games with no final yet, for the "results are lagging" notice."""
+    return awaiting_scores(load_remaining_schedule(max(available_seasons())),
+                           datetime.now(timezone.utc))
+
+
+@lru_cache(maxsize=1)
+def _built_on() -> str:
+    """The day this site was generated, for the footer."""
+    today = datetime.now(timezone.utc)
+    return f"{today:%B} {today.day}, {today.year}"
+
+
 def base_context(active_tab: str, season: int, urls: SiteUrls = LIVE_URLS,
                  **extra) -> dict:
     """Context every template needs, plus the page's own `extra`."""
@@ -184,6 +200,8 @@ def base_context(active_tab: str, season: int, urls: SiteUrls = LIVE_URLS,
         # Read by search.js so JS-drawn logos use the same CDN and sizes.
         "logo_config": logo_config(),
         "data_through": _data_through(),
+        "awaiting_scores": _awaiting_scores(),
+        "built_on": _built_on(),
         **extra,
     }
 
@@ -211,7 +229,7 @@ def conferences_context(data) -> dict:
 
 
 def conference_spread(rankings: list[dict]) -> list[dict]:
-    """Box-plot stats of predictive rank for each conference, best median
+    """Box-plot stats of predictive rank for each conference, best average
     first. Rank: 1 = best, so "best" is the minimum rank. Independents
     (blank conference) aren't a conference and are left out."""
     by_conf: dict[str, list[int]] = {}
@@ -227,7 +245,7 @@ def conference_spread(rankings: list[dict]) -> list[dict]:
                        "best": min(ranks), "q1": q1, "median": median,
                        "q3": q3, "worst": max(ranks),
                        "mean": statistics.fmean(ranks)})
-    return sorted(spread, key=lambda s: (s["median"], s["mean"]))
+    return sorted(spread, key=lambda s: (s["mean"], s["median"]))
 
 
 def team_context(data, team: str) -> dict:
