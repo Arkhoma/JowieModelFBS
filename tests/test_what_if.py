@@ -231,8 +231,11 @@ def test_a_team_with_nothing_left_has_no_path_section(live):
 
 def test_team_page_shows_records_games_and_a_rooting_guide(live):
     # A team whose odds hinge on someone ELSE's game (its own are in the table).
+    # It must still have a game of its own: with none left there is no path
+    # section at all (see team_path), late in the season most bubble teams.
     bubble = [t for t in live.playoff_odds.made_field
               if 0 < live.scenarios.made_odds(t) < 100
+              and live.scenarios.team_games(t)
               and live.scenarios.rooting_guide(t, include_own=False)]
     if not bubble:
         pytest.skip("no team's odds currently hinge on someone else's game")

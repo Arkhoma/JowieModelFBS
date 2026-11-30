@@ -116,15 +116,24 @@ def test_simulated_champions_are_one_member_per_trial(played_2026, sim_2026):
 
 def test_simulated_champions_agree_with_the_race_odds(played_2026, sim_2026):
     """Same simulation, two views: how often a team is crowned champion
-    must match its race odds (tied credit is split by a random draw, so
-    allow sampling noise)."""
+    must match its race odds.
+
+    Tied credit is split by a random draw, so the crowned share is a
+    binomial sample around the odds. Late in the season a locked-in
+    two-way tie is exactly 50%, which at 500 sims wobbles ~2.2 points, so
+    the tolerance is 4 standard errors of that sample, not a fixed number
+    that the data alone can break.
+    """
+    n = sim_2026.n_sims
     conference_of = _conference_of(played_2026)
     races = project_conference_races(conference_of, played_2026, sim_2026)
     champions = simulate_conference_champions(conference_of, played_2026, sim_2026)
     for conf, standings in races.items():
         for team, odds in standings[:3]:
-            crowned = champions[conf].count(team) / sim_2026.n_sims * 100
-            assert crowned == pytest.approx(odds, abs=6.0), (conf, team)
+            crowned = champions[conf].count(team) / n * 100
+            p = odds / 100
+            tolerance = max(0.5, 4 * (p * (1 - p) / n) ** 0.5 * 100)
+            assert crowned == pytest.approx(odds, abs=tolerance), (conf, team)
 
 
 def test_simulated_champions_are_deterministic_for_same_seed(played_2026, sim_2026):
