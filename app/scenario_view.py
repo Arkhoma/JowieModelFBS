@@ -172,22 +172,22 @@ def slate(data, now: datetime | None = None) -> dict | None:
     yet) are not "next": left in, one lagging Saturday-night game pins the
     slate to last week and hides every game still to come.
 
-    Regular-season games always come first. Once none are left it's bowl
-    season: every postseason game is listed together (upstream numbers
-    them all week 1, so "the next week" would be meaningless), and
-    `week` is None."""
+    Any regular-season games still to play (the next week's) come with
+    EVERY postseason game, never instead of them: Army-Navy the week before
+    the bowls must not hide the bowls. Upstream numbers all postseason games
+    week 1, so "the next week" means nothing for them. `week` is the
+    regular-season week shown, or None when only bowls are left; `bowls`
+    counts the postseason games listed."""
     now = now or datetime.now(timezone.utc)
     rated = data.predictor.model.ratings
     games = [g for g in data.remaining
              if g.home_team in rated and g.away_team in rated
              and not is_overdue(g, now)]
     regular = [g for g in games if not g.is_postseason]
-    if regular:
-        week = min(g.week for g in regular)
-        chosen = [g for g in regular if g.week == week]
-    elif games:
-        week, chosen = None, games
-    else:
+    bowls = [g for g in games if g.is_postseason]
+    week = min((g.week for g in regular), default=None)
+    chosen = [g for g in regular if g.week == week] + bowls
+    if not chosen:
         return None
     impacts = ({(i.game.game.week, i.game.game.home_team, i.game.game.away_team): i
                 for i in data.scenarios.game_impacts()}
@@ -199,7 +199,7 @@ def slate(data, now: datetime | None = None) -> dict | None:
     # fall back to the better-ranked team, so marquee games lead.
     rows.sort(key=lambda r: (-r["impact"],
                              min(r["home_rank"] or 999, r["away_rank"] or 999)))
-    return {"week": week, "rows": rows, "n_sims": n_sims(data),
+    return {"week": week, "bowls": len(bowls), "rows": rows, "n_sims": n_sims(data),
             # No scenarios = the field is set (or can't be simulated), so
             # "odds to make the field" would say nothing.
             "show_impact": data.scenarios is not None,

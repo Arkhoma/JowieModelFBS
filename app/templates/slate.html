@@ -3,8 +3,8 @@
 {% block title %}This Week | JowieModel FBS{% endblock %}
 
 {% block content %}
-{% set slate_label = ("Week %d"|format(slate.week)) if slate and slate.week else "Bowl season" %}
-{% set slate_when = (slate_label ~ " of " ~ season) if slate and slate.week else (season ~ " bowl season") %}
+{% set slate_label = ("Week %d"|format(slate.week) ~ (" and bowls" if slate.bowls else "")) if slate and slate.week else "Bowl season" %}
+{% set slate_when = ((("Week %d and the %s bowls"|format(slate.week, season)) if slate.bowls else ("Week %d of %s"|format(slate.week, season))) if slate and slate.week else (season ~ " bowl season")) %}
 
 <div class="mb-6">
   <h2 class="page-title text-3xl sm:text-4xl">This Week</h2>

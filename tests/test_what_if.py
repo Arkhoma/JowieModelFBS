@@ -67,13 +67,12 @@ def test_slate_is_only_the_next_weeks_games(live):
     if not upcoming:
         pytest.skip("every remaining game is already over")
     regular = [g for g in upcoming if not g.is_postseason]
-    if not regular:  # bowl season: everything is listed together
-        assert s["week"] is None
-        assert len(s["rows"]) == len(upcoming)
-        return
-    assert s["week"] == min(g.week for g in regular)
-    assert len(s["rows"]) == sum(g.week == s["week"] for g in regular)
-    assert {r["week"] for r in s["rows"]} == {s["week"]}
+    bowls = [g for g in upcoming if g.is_postseason]
+    # The next regular week, PLUS every bowl: never one instead of the other.
+    assert s["week"] == min((g.week for g in regular), default=None)
+    assert s["bowls"] == len(bowls)
+    assert len(s["rows"]) == sum(g.week == s["week"] for g in regular) + len(bowls)
+    assert sum(bool(r["bowl"]) for r in s["rows"]) <= len(bowls)   # names are optional
 
 
 def _stub_slate(monkeypatch, *games):
@@ -102,17 +101,19 @@ def test_slate_in_bowl_season_lists_every_bowl_with_its_name(monkeypatch):
     s = _stub_slate(monkeypatch,
                     _scheduled("A", "B", 1, "postseason", "Pinstripe Bowl"),
                     _scheduled("C", "D", 1, "postseason", "Rose Bowl"))
-    assert s["week"] is None
+    assert s["week"] is None and s["bowls"] == 2
     assert sorted(r["bowl"] for r in s["rows"]) == ["Pinstripe Bowl", "Rose Bowl"]
 
 
-def test_slate_shows_a_pending_title_game_before_the_bowls(monkeypatch):
-    # Bowls are week 1 upstream; they must not outrank a week-14 title game.
+def test_slate_lists_a_pending_regular_game_and_the_bowls_together(monkeypatch):
+    # Army-Navy is still to play; the bowls (week 1 upstream) must not vanish
+    # behind it, and must not outrank it as 'the next week' either.
     s = _stub_slate(monkeypatch,
                     _scheduled("A", "B", 1, "postseason", "Pinstripe Bowl"),
-                    _scheduled("C", "D", 14))
-    assert s["week"] == 14
-    assert [r["week"] for r in s["rows"]] == [14]
+                    _scheduled("C", "D", 1, "postseason", "Rose Bowl"),
+                    _scheduled("A", "D", 15), _scheduled("B", "C", 16))
+    assert s["week"] == 15 and s["bowls"] == 2        # week 16 waits its turn
+    assert sorted(r["bowl"] for r in s["rows"]) == ["", "Pinstripe Bowl", "Rose Bowl"]
 
 
 def test_scheduled_games_keep_their_bowl_name():
@@ -161,11 +162,20 @@ def test_every_slate_row_has_a_phone_card_so_nothing_is_lost_on_small_screens(li
 def test_bowl_season_slate_page_names_the_bowls_and_has_no_week_number(live):
     ctx = slate_context(live)
     rows = [{**r, "bowl": "Pinstripe Bowl"} for r in ctx["slate"]["rows"]]
-    ctx["slate"] = {**ctx["slate"], "week": None, "rows": rows}
+    ctx["slate"] = {**ctx["slate"], "week": None, "bowls": len(rows), "rows": rows}
     html = _render("slate.html", "slate", **ctx)
     assert html.count("Pinstripe Bowl") == len(rows)
     assert f"2026 bowl season: {len(rows)} games" in html
     assert "Week None" not in html
+
+
+def test_slate_heading_when_a_regular_week_and_the_bowls_are_both_listed(live):
+    ctx = slate_context(live)
+    ctx["slate"] = {**ctx["slate"], "week": 15, "bowls": 3}
+    html = _render("slate.html", "slate", **ctx)
+    assert "Week 15 and the 2026 bowls:" in html
+    ctx["slate"] = {**ctx["slate"], "bowls": 0}
+    assert "Week 15 of 2026:" in _render("slate.html", "slate", **ctx)
 
 
 def _locked(data):
