@@ -109,9 +109,11 @@
 .retro-btn-ghost { background: #fffbf2; color: #2c3a63; }
 .retro-btn-ghost:hover { background: #dde2ef; color: #1f2947; }
 
-/* Segmented control (sort tabs). */
-.segmented { display: inline-flex; border: 2px solid #2c3a63; background: #fffbf2; }
-.segmented a {
+/* Segmented control: sort tabs that are links (Ratings) or buttons that
+   re-order a table in place (This Week). */
+.segmented { display: inline-flex; flex-wrap: wrap; border: 2px solid #2c3a63; background: #fffbf2; }
+.segmented[hidden] { display: none; }    /* display above beats the attribute */
+.segmented a, .segmented button {
   padding: .4rem .9rem;
   font-weight: 600;
   font-size: .875rem;
@@ -119,9 +121,10 @@
   letter-spacing: .04em;
   color: #2c3a63;
 }
-.segmented a + a { border-left: 2px solid #2c3a63; }
-.segmented a:hover { background: #dde2ef; }
-.segmented a[aria-current="true"] { background: #2c3a63; color: #f5efe0; }
+.segmented > * + * { border-left: 2px solid #2c3a63; }
+.segmented a:hover, .segmented button:hover { background: #dde2ef; }
+.segmented a[aria-current="true"],
+.segmented button[aria-pressed="true"] { background: #2c3a63; color: #f5efe0; }
 
 /* Season picker: a native <details> menu, works without JavaScript. */
 .menu { position: relative; }
@@ -204,14 +207,14 @@ select:focus-visible, summary:focus-visible, [role="option"]:focus-visible {
   /* A table that must fit without scrolling (the playoff bracket once the
      field is set): six columns don't fit a 360px phone at .5rem a side. */
   .stat-table.fit-phone th, .stat-table.fit-phone td { padding-left: .25rem; padding-right: .25rem; }
-  .segmented a { padding: .4rem .6rem; font-size: .8rem; }
+  .segmented a, .segmented button { padding: .4rem .6rem; font-size: .8rem; }
 }
 
 /* Touch screens: 44px targets for the controls people tap most (WCAG
    2.5.8 asks 24px; 44px is the comfortable-thumb size). Mouse users
    keep the compact desktop sizes. */
 @media (pointer: coarse) {
-  .segmented a, .menu > summary, .retro-btn {
+  .segmented a, .segmented button, .menu > summary, .retro-btn {
     min-height: 44px; display: inline-flex; align-items: center; justify-content: center;
   }
   .menu-list a { padding: .75rem 1.25rem; }
@@ -290,7 +293,7 @@ select:focus-visible, summary:focus-visible, [role="option"]:focus-visible {
 @media (min-width: 1024px) { .path-grid { grid-template-columns: 1fr 1fr; } }
 
 @media (prefers-reduced-motion: no-preference) {
-  .retro-btn, .nav-tab, .segmented a { transition: background-color .12s; }
+  .retro-btn, .nav-tab, .segmented a, .segmented button { transition: background-color .12s, color .12s; }
 }
 
 /* Week-by-week record: a label like 'Week 4' must not wrap on a phone. */

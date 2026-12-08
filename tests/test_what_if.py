@@ -23,7 +23,7 @@ from app.main import build_season, get_record, get_season  # noqa: E402
 from app.pages import (  # noqa: E402
     LIVE_URLS, base_context, playoff_context, slate_context, team_context,
 )
-from app.scenario_view import slate, team_path  # noqa: E402
+from app.scenario_view import SLATE_SORTS, slate, team_path  # noqa: E402
 from build_static_site import STATIC_URLS, _env  # noqa: E402
 from cfbrank.games import (  # noqa: E402
     ScheduledGame, is_overdue, load_remaining_schedule, load_season,
@@ -81,6 +81,7 @@ def _stub_slate(monkeypatch, *games):
     import app.scenario_view as sv
     monkeypatch.setattr(sv, "game_row", lambda data, g, impact, ranks: {
         "week": g.week, "impact": 0.0, "home_rank": None, "away_rank": None,
+        "kickoff_ts": None, "favourite_pct": 50.0,
         "bowl": g.notes if g.is_postseason else ""})
     monkeypatch.setattr(sv, "_rank_of", lambda data: {})
     data = SimpleNamespace(
@@ -125,10 +126,35 @@ def test_scheduled_games_keep_their_bowl_name():
     assert game.is_postseason and game.notes == "Pinstripe Bowl"
 
 
-def test_slate_leads_with_the_games_that_matter(live):
-    impacts = [r["impact"] for r in slate(live)["rows"]]
-    assert impacts == sorted(impacts, reverse=True)
-    assert slate(live)["max_impact"] >= max(impacts)
+def test_slate_comes_in_kickoff_order_and_knows_every_sort(live):
+    s = slate(live)
+    rows = s["rows"]
+    assert rows == sorted(rows, key=SLATE_SORTS["date"][1])      # the no-JS order
+    assert [key for key, _ in s["sorts"]] == list(SLATE_SORTS)    # impact too: field not set
+    for key, (_, sort_key) in SLATE_SORTS.items():
+        # Each row's data-order-<key> is its place in that order, so the
+        # page's script can re-order rows without knowing what "best" means.
+        assert sorted(rows, key=lambda r: r["order"][key]) == sorted(rows, key=sort_key)
+        assert sorted(r["order"][key] for r in rows) == list(range(len(rows)))
+    assert s["max_impact"] >= max(r["impact"] for r in rows)
+
+
+def test_slate_sorts_mean_what_their_buttons_say():
+    def row(kickoff, home_rank, away_rank, pct, impact=0.0):
+        return {"kickoff_ts": kickoff, "home_rank": home_rank, "away_rank": away_rank,
+                "favourite_pct": pct, "impact": impact}
+    early_blowout = row(100, 1, 120, 97)
+    late_coinflip = row(300, 40, 41, 51, impact=0.2)
+    top_ten_clash = row(200, 3, 8, 70, impact=0.9)
+    no_kickoff_yet = row(None, 60, 70, 60)
+    games = [late_coinflip, no_kickoff_yet, top_ten_clash, early_blowout]
+
+    def by(key):
+        return sorted(games, key=SLATE_SORTS[key][1])
+    assert by("date") == [early_blowout, top_ten_clash, late_coinflip, no_kickoff_yet]
+    assert by("best")[0] is top_ten_clash         # both teams good, not just one
+    assert by("closest")[0] is late_coinflip
+    assert by("impact")[0] is top_ten_clash
 
 
 def test_slate_picks_are_sane(live):
@@ -143,7 +169,9 @@ def test_slate_picks_are_sane(live):
 def test_slate_page_has_a_row_per_game_and_logos_but_none_in_the_sentences(live):
     s = slate(live)
     html = _render("slate.html", "slate", **slate_context(live))
-    assert html.count('<tr class="border-t border-ink/20 tr-top">') == len(s["rows"])
+    assert html.count('<tr class="border-t border-ink/20 tr-top" data-order-date=') == len(s["rows"])
+    assert 'data-sort-buttons hidden' in html and "slate_sort.js" in html   # no dead buttons without JS
+    assert html.count('<button type="button" data-sort=') == len(SLATE_SORTS)
     assert 'class="logo-slot logo-sm"' in html                      # in the game column
     for sentence in re.findall(r'<ul class="text-xs space-y-1">.*?</ul>', html, re.S):
         assert "logo-slot" not in sentence                          # "who it moves" lines
@@ -193,7 +221,8 @@ def test_slate_hides_odds_to_make_the_field_once_the_field_is_set(live):
     assert slate(live)["show_impact"] is True
     assert slate(locked)["show_impact"] is False
     html = _render("slate.html", "slate", **slate_context(locked))
-    assert html.count('<tr class="border-t border-ink/20 tr-top">') == len(slate(locked)["rows"])
+    assert html.count('<tr class="border-t border-ink/20 tr-top" data-order-date=') == len(slate(locked)["rows"])
+    assert 'data-sort="impact"' not in html and 'data-order-impact' not in html
     for gone in ("Odds to make the field", "Playoff impact", "impact-cell"):
         assert gone not in html
     assert "12-team field is set" in html

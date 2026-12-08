@@ -11,7 +11,7 @@
   {% if slate %}
   <p class="text-sm text-muted mt-1 max-w-3xl">
     {{ slate_when }}: {{ slate.rows|length }} games, with our pick and the
-    Vegas Script's.{% if slate.show_impact %} Each game's pull on the playoff race is shown too. Biggest first.{% else %} Best-ranked teams first.{% endif %}
+    Vegas Script's.{% if slate.show_impact %} Each game's pull on the playoff race is shown too.{% endif %}
   </p>
   {% endif %}
 </div>
@@ -23,9 +23,17 @@
 </p>
 {% else %}
 
+{# Hidden until slate_sort.js runs: without JavaScript the games stay in
+   kickoff order and there are no dead buttons. #}
+<div class="segmented mb-4" role="group" aria-label="Sort games by" data-sort-buttons hidden>
+  {% for key, label in slate.sorts %}
+  <button type="button" data-sort="{{ key }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ label }}</button>
+  {% endfor %}
+</div>
+
 <div class="overflow-x-auto retro-card">
   <table class="stat-table w-full text-sm">
-    <caption class="sr-only">{{ slate_label }} games, {% if slate.show_impact %}most playoff-relevant first{% else %}best-ranked teams first{% endif %}</caption>
+    <caption class="sr-only">{{ slate_label }} games</caption>
     <thead>
       <tr>
         <th scope="col" class="text-left px-3 py-2">Game</th>
@@ -36,9 +44,9 @@
         {% endif %}
       </tr>
     </thead>
-    <tbody>
+    <tbody data-sortable>
       {% for g in slate.rows %}
-      <tr class="border-t border-ink/20 tr-top">
+      <tr class="border-t border-ink/20 tr-top"{% for key, position in g.order.items() %} data-order-{{ key }}="{{ position }}"{% endfor %}>
         <td class="px-3 py-2.5 font-bold">
           {% if g.bowl %}<div class="text-xs font-bold text-brick uppercase tracking-wide mb-1">{{ g.bowl }}</div>{% endif %}
           {{ matchup(g) }}
@@ -84,6 +92,7 @@
   {% endif %}
   Predictions match <a href="{{ predict_url(season) }}" class="underline text-brick">Predict</a>.
 </p>
+<script src="{{ nav.static }}/slate_sort.js" defer></script>
 
 {% endif %}
 

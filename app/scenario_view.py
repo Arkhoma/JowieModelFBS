@@ -94,6 +94,7 @@ def game_row(data, game, impact: GameImpact | None, rank_of: dict) -> dict:
         "week": game.week,
         "bowl": game.notes if game.is_postseason else "",
         "kickoff": _kickoff(game),
+        "kickoff_ts": game.kickoff.timestamp() if game.kickoff else None,
         "home": game.home_team, "away": game.away_team,
         "home_rank": rank_of.get(game.home_team),
         "away_rank": rank_of.get(game.away_team),
@@ -116,6 +117,22 @@ def game_row(data, game, impact: GameImpact | None, rank_of: dict) -> dict:
 
 def _rank_of(data) -> dict[str, int]:
     return {r["team"]: r["rank"] for r in data.rankings}
+
+
+def _best_rank(row: dict) -> int:
+    return min(row["home_rank"] or 999, row["away_rank"] or 999)
+
+
+# This Week's sort options: id -> (button label, row key). Python owns what
+# each order means; static/slate_sort.js only moves rows to the positions
+# worked out here. Ties fall back to the better-ranked team.
+SLATE_SORTS = {
+    "date": ("Date", lambda r: (r["kickoff_ts"] is None, r["kickoff_ts"] or 0, _best_rank(r))),
+    "best": ("Best games", lambda r: ((r["home_rank"] or 999) + (r["away_rank"] or 999),
+                                      _best_rank(r))),
+    "closest": ("Closest", lambda r: (r["favourite_pct"], _best_rank(r))),
+    "impact": ("Playoff impact", lambda r: (-r["impact"], _best_rank(r))),
+}
 
 
 def key_games(data, limit: int = KEY_GAMES) -> list[dict]:
@@ -165,8 +182,9 @@ def record_view(record: dict | None) -> dict | None:
 
 
 def slate(data, now: datetime | None = None) -> dict | None:
-    """The next week's games with picks and playoff impact, most important
-    first; None when nothing is left to play (offseason, finished season).
+    """The next week's games with picks and playoff impact, in kickoff order,
+    each row carrying its position under every SLATE_SORTS order; None when
+    nothing is left to play (offseason, finished season).
 
     Games that should already be over (kicked off hours ago, score not in
     yet) are not "next": left in, one lagging Saturday-night game pins the
@@ -195,12 +213,15 @@ def slate(data, now: datetime | None = None) -> dict | None:
     ranks = _rank_of(data)
     rows = [game_row(data, g, impacts.get((g.week, g.home_team, g.away_team)), ranks)
             for g in chosen]
-    # Most playoff-relevant first; ties (and the many zero-impact games)
-    # fall back to the better-ranked team, so marquee games lead.
-    rows.sort(key=lambda r: (-r["impact"],
-                             min(r["home_rank"] or 999, r["away_rank"] or 999)))
+    # No scenarios = the field is set (or can't be simulated), so "odds to
+    # make the field" would say nothing, and neither would sorting by them.
+    show_impact = data.scenarios is not None
+    sorts = [s for s in SLATE_SORTS if show_impact or s != "impact"]
+    for s in sorts:
+        for position, row in enumerate(sorted(rows, key=SLATE_SORTS[s][1])):
+            row.setdefault("order", {})[s] = position
+    rows.sort(key=SLATE_SORTS["date"][1])           # the order without JavaScript
     return {"week": week, "bowls": len(bowls), "rows": rows, "n_sims": n_sims(data),
-            # No scenarios = the field is set (or can't be simulated), so
-            # "odds to make the field" would say nothing.
-            "show_impact": data.scenarios is not None,
+            "sorts": [(s, SLATE_SORTS[s][0]) for s in sorts],
+            "show_impact": show_impact,
             "max_impact": max((r["impact"] for r in rows), default=0.0) or 1.0}

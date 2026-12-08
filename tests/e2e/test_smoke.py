@@ -127,16 +127,29 @@ def test_time_machine_runs_a_matchup(browser_page):
     assert browser_page.problems == []
 
 
-def test_this_week_lists_games_most_important_first_or_says_none_are_left(browser_page):
+def test_this_week_sorts_by_each_button_or_says_no_games_are_left(browser_page):
+    """Games come in kickoff order; each button re-orders them to the
+    positions Python worked out (data-order-<sort>), and the impact sort
+    puts the biggest playoff swing first while the field is still open."""
     browser_page.open(PAGES["this week"])
     page = browser_page.page
-    rows = page.locator(".stat-table tbody tr")
+    rows = page.locator("[data-sortable] > tr")      # not the season-record table below
     if rows.count() == 0:
         expect(page.get_by_text("No games left to predict")).to_be_visible()
         return
-    widths = page.locator(".stat-table tbody tr .bg-brick").evaluate_all(
-        "els => els.map(e => parseFloat(e.style.width))")
-    assert widths == sorted(widths, reverse=True)
+    buttons = page.locator("[data-sort-buttons] button")
+    expect(buttons.first).to_be_visible()                 # the script un-hid them
+    expect(buttons.first).to_have_attribute("aria-pressed", "true")
+    for key in buttons.evaluate_all("els => els.map(e => e.dataset.sort)")[::-1]:
+        page.locator(f"[data-sort-buttons] button[data-sort={key}]").click()
+        expect(page.locator(f"button[data-sort={key}]")).to_have_attribute("aria-pressed", "true")
+        order = rows.evaluate_all(f"els => els.map(e => Number(e.dataset.order{key.title()}))")
+        assert order == list(range(len(order)))
+        if key == "impact":
+            widths = page.locator("[data-sortable] > tr .bg-brick").evaluate_all(
+                "els => els.map(e => parseFloat(e.style.width))")
+            assert widths == sorted(widths, reverse=True)
+    assert page.locator("[data-sort-buttons] [aria-pressed=true]").count() == 1
     assert browser_page.problems == []
 
 
