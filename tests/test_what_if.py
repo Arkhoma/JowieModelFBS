@@ -19,13 +19,15 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
-from app.main import get_record, get_season  # noqa: E402
+from app.main import build_season, get_record, get_season  # noqa: E402
 from app.pages import (  # noqa: E402
     LIVE_URLS, base_context, playoff_context, slate_context, team_context,
 )
 from app.scenario_view import slate, team_path  # noqa: E402
 from build_static_site import STATIC_URLS, _env  # noqa: E402
-from cfbrank.games import ScheduledGame, is_overdue  # noqa: E402
+from cfbrank.games import (  # noqa: E402
+    ScheduledGame, is_overdue, load_remaining_schedule, load_season,
+)
 
 SEASON = 2026
 
@@ -36,7 +38,13 @@ def data():
 
 
 @pytest.fixture(scope="module")
-def live(data):
+def live():
+    """The season with its playoff field still SIMULATED, whatever
+    data/cfp_field.json says. Once the committee's field is committed,
+    get_season returns no scenarios, and every test that needs them
+    would quietly skip instead of keep guarding the pre-selection pages."""
+    data = build_season(SEASON, load_season(SEASON),
+                        load_remaining_schedule(SEASON), real_field=False)
     if not data.remaining or data.scenarios is None:
         pytest.skip("no games left to play: nothing to analyse")
     return data
