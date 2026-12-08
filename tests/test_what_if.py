@@ -11,6 +11,7 @@ import re
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -24,7 +25,7 @@ from app.pages import (  # noqa: E402
 )
 from app.scenario_view import slate, team_path  # noqa: E402
 from build_static_site import STATIC_URLS, _env  # noqa: E402
-from cfbrank.games import is_overdue  # noqa: E402
+from cfbrank.games import ScheduledGame, is_overdue  # noqa: E402
 
 SEASON = 2026
 
@@ -57,9 +58,62 @@ def test_slate_is_only_the_next_weeks_games(live):
                 and g.away_team in rated and not is_overdue(g, now)]
     if not upcoming:
         pytest.skip("every remaining game is already over")
-    assert s["week"] == min(g.week for g in upcoming)
-    assert len(s["rows"]) == sum(g.week == s["week"] for g in upcoming)
+    regular = [g for g in upcoming if not g.is_postseason]
+    if not regular:  # bowl season: everything is listed together
+        assert s["week"] is None
+        assert len(s["rows"]) == len(upcoming)
+        return
+    assert s["week"] == min(g.week for g in regular)
+    assert len(s["rows"]) == sum(g.week == s["week"] for g in regular)
     assert {r["week"] for r in s["rows"]} == {s["week"]}
+
+
+def _stub_slate(monkeypatch, *games):
+    """slate() over hand-made games, so these tests don't depend on the
+    calendar or on what the mirror holds this week."""
+    import app.scenario_view as sv
+    monkeypatch.setattr(sv, "game_row", lambda data, g, impact, ranks: {
+        "week": g.week, "impact": 0.0, "home_rank": None, "away_rank": None,
+        "bowl": g.notes if g.is_postseason else ""})
+    monkeypatch.setattr(sv, "_rank_of", lambda data: {})
+    data = SimpleNamespace(
+        remaining=list(games), scenarios=None,
+        predictor=SimpleNamespace(model=SimpleNamespace(
+            ratings={"A": 1, "B": 1, "C": 1, "D": 1})))
+    return sv.slate(data, now=datetime(2026, 12, 8, tzinfo=timezone.utc))
+
+
+def _scheduled(home, away, week, season_type="regular", notes=""):
+    return ScheduledGame(2026, week, datetime(2026, 12, 19, tzinfo=timezone.utc),
+                         home, away, "fbs", "fbs", True, False,
+                         season_type=season_type, notes=notes)
+
+
+def test_slate_in_bowl_season_lists_every_bowl_with_its_name(monkeypatch):
+    # Upstream numbers every postseason game week 1 -- all of them must show.
+    s = _stub_slate(monkeypatch,
+                    _scheduled("A", "B", 1, "postseason", "Pinstripe Bowl"),
+                    _scheduled("C", "D", 1, "postseason", "Rose Bowl"))
+    assert s["week"] is None
+    assert sorted(r["bowl"] for r in s["rows"]) == ["Pinstripe Bowl", "Rose Bowl"]
+
+
+def test_slate_shows_a_pending_title_game_before_the_bowls(monkeypatch):
+    # Bowls are week 1 upstream; they must not outrank a week-14 title game.
+    s = _stub_slate(monkeypatch,
+                    _scheduled("A", "B", 1, "postseason", "Pinstripe Bowl"),
+                    _scheduled("C", "D", 14))
+    assert s["week"] == 14
+    assert [r["week"] for r in s["rows"]] == [14]
+
+
+def test_scheduled_games_keep_their_bowl_name():
+    from cfbrank.games import _row_to_scheduled_game
+    game = _row_to_scheduled_game({
+        "season": "2026", "week": "1", "season_type": "postseason",
+        "home_team": "A", "away_team": "B", "home_division": "fbs",
+        "away_division": "fbs", "notes": "Pinstripe Bowl"})
+    assert game.is_postseason and game.notes == "Pinstripe Bowl"
 
 
 def test_slate_leads_with_the_games_that_matter(live):
@@ -94,6 +148,16 @@ def test_every_slate_row_has_a_phone_card_so_nothing_is_lost_on_small_screens(li
     assert html.count('class="sm:hidden mt-2 font-normal"') == len(s["rows"])
     assert html.count("<tr") - 1 == len(s["rows"])          # header row + one per game
     assert html.count("hidden sm:table-cell") >= 3 * len(s["rows"])
+
+
+def test_bowl_season_slate_page_names_the_bowls_and_has_no_week_number(live):
+    ctx = slate_context(live)
+    rows = [{**r, "bowl": "Pinstripe Bowl"} for r in ctx["slate"]["rows"]]
+    ctx["slate"] = {**ctx["slate"], "week": None, "rows": rows}
+    html = _render("slate.html", "slate", **ctx)
+    assert html.count("Pinstripe Bowl") == len(rows)
+    assert f"2026 bowl season: {len(rows)} games" in html
+    assert "Week None" not in html
 
 
 def test_slate_page_without_games_says_so():

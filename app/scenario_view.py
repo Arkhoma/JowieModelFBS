@@ -92,6 +92,7 @@ def game_row(data, game, impact: GameImpact | None, rank_of: dict) -> dict:
     vegas = p.vegas_margin
     return {
         "week": game.week,
+        "bowl": game.notes if game.is_postseason else "",
         "kickoff": _kickoff(game),
         "home": game.home_team, "away": game.away_team,
         "home_rank": rank_of.get(game.home_team),
@@ -169,21 +170,31 @@ def slate(data, now: datetime | None = None) -> dict | None:
 
     Games that should already be over (kicked off hours ago, score not in
     yet) are not "next": left in, one lagging Saturday-night game pins the
-    slate to last week and hides every game still to come."""
+    slate to last week and hides every game still to come.
+
+    Regular-season games always come first. Once none are left it's bowl
+    season: every postseason game is listed together (upstream numbers
+    them all week 1, so "the next week" would be meaningless), and
+    `week` is None."""
     now = now or datetime.now(timezone.utc)
     rated = data.predictor.model.ratings
     games = [g for g in data.remaining
              if g.home_team in rated and g.away_team in rated
              and not is_overdue(g, now)]
-    if not games:
+    regular = [g for g in games if not g.is_postseason]
+    if regular:
+        week = min(g.week for g in regular)
+        chosen = [g for g in regular if g.week == week]
+    elif games:
+        week, chosen = None, games
+    else:
         return None
-    week = min(g.week for g in games)
     impacts = ({(i.game.game.week, i.game.game.home_team, i.game.game.away_team): i
                 for i in data.scenarios.game_impacts()}
                if data.scenarios else {})
     ranks = _rank_of(data)
     rows = [game_row(data, g, impacts.get((g.week, g.home_team, g.away_team)), ranks)
-            for g in games if g.week == week]
+            for g in chosen]
     # Most playoff-relevant first; ties (and the many zero-impact games)
     # fall back to the better-ranked team, so marquee games lead.
     rows.sort(key=lambda r: (-r["impact"],

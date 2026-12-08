@@ -3,12 +3,14 @@
 {% block title %}This Week | JowieModel FBS{% endblock %}
 
 {% block content %}
+{% set slate_label = ("Week %d"|format(slate.week)) if slate and slate.week else "Bowl season" %}
+{% set slate_when = (slate_label ~ " of " ~ season) if slate and slate.week else (season ~ " bowl season") %}
 
 <div class="mb-6">
   <h2 class="page-title text-3xl sm:text-4xl">This Week</h2>
   {% if slate %}
   <p class="text-sm text-muted mt-1 max-w-3xl">
-    Week {{ slate.week }} of {{ season }}: {{ slate.rows|length }} games, with our pick, the
+    {{ slate_when }}: {{ slate.rows|length }} games, with our pick, the
     Vegas Script's, and each game's pull on the playoff race. Biggest first.
   </p>
   {% endif %}
@@ -23,7 +25,7 @@
 
 <div class="overflow-x-auto retro-card">
   <table class="stat-table w-full text-sm">
-    <caption class="sr-only">Week {{ slate.week }} games, most playoff-relevant first</caption>
+    <caption class="sr-only">{{ slate_label }} games, most playoff-relevant first</caption>
     <thead>
       <tr>
         <th scope="col" class="text-left px-3 py-2">Game</th>
@@ -36,6 +38,7 @@
       {% for g in slate.rows %}
       <tr class="border-t border-ink/20 tr-top">
         <td class="px-3 py-2.5 font-bold">
+          {% if g.bowl %}<div class="text-xs font-bold text-brick uppercase tracking-wide mb-1">{{ g.bowl }}</div>{% endif %}
           {{ matchup(g) }}
           {% if g.kickoff or g.conference_game %}
           <div class="team-sub text-xs font-normal text-muted mt-1">{{ g.kickoff }}{% if g.kickoff and g.conference_game %} &middot; {% endif %}{% if g.conference_game %}conference{% endif %}</div>

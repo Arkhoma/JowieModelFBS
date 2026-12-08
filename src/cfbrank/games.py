@@ -170,6 +170,12 @@ class ScheduledGame:
     away_division: str
     neutral_site: bool
     conference_game: bool
+    season_type: str = "regular"
+    notes: str = ""    # e.g. "Pinstripe Bowl", "CFP First Round"; mostly blank
+
+    @property
+    def is_postseason(self) -> bool:
+        return self.season_type == POSTSEASON
 
 
 def _row_to_scheduled_game(row: dict[str, str]) -> ScheduledGame | None:
@@ -207,6 +213,8 @@ def _row_to_scheduled_game(row: dict[str, str]) -> ScheduledGame | None:
         away_division=away_division,
         neutral_site=_parse_bool(row.get("neutral_site")),
         conference_game=_parse_bool(row.get("conference_game")),
+        season_type=(row.get("season_type") or "regular").strip(),
+        notes=(row.get("notes") or "").strip(),
     )
 
 
