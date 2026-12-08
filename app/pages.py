@@ -28,6 +28,9 @@ from cfbrank.games import (
     load_remaining_schedule, load_season, season_teams,
 )
 from cfbrank.logos import team_logo_id
+from cfbrank.odds_history import (
+    SPARK_HEIGHT, SPARK_WIDTH, load_history, odds_traces,
+)
 from cfbrank.playoff import FIRST_ROUND
 from cfbrank.time_machine import season_snapshot
 
@@ -321,14 +324,23 @@ def bubble_teams(data) -> list[dict]:
 
 def playoff_context(data) -> dict:
     has_field = bool(data.playoff_field)
+    snapshots = load_history(data.season)
+    committee = ([t.team for t in data.playoff_field]      # seed order
+                 if has_field and data.playoff_locked else [])
     return {
         "field": data.playoff_field,
         "odds": data.playoff_odds,
+        # True: these are the committee's 12, so "odds of making it" are moot.
+        "locked": data.playoff_locked,
         "first_round": (first_round_matchups(data.playoff_field, data.predictor)
                         if has_field else []),
         "bubble": bubble_teams(data) if has_field else [],
         "key_games": key_games(data) if has_field else [],
         "n_sims": n_sims(data),
+        # How each team's odds of making the field moved week to week.
+        "history_weeks": [s["week"] for s in snapshots],
+        "history": odds_traces(snapshots, always_show=committee),
+        "spark_size": (SPARK_WIDTH, SPARK_HEIGHT),
         # Nothing left to play: the bracket is a what-if on final ratings.
         "season_complete": not data.remaining,
     }

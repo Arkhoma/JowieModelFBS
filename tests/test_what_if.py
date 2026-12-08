@@ -160,6 +160,55 @@ def test_bowl_season_slate_page_names_the_bowls_and_has_no_week_number(live):
     assert "Week None" not in html
 
 
+def _locked(data):
+    """`data` as it is once the committee has picked: the simulated field
+    becomes the real one, and the make-the-field scenarios go away."""
+    from dataclasses import replace
+    from cfbrank.playoff import simulate_bracket
+    field = list(data.playoff_field)
+    return replace(data, playoff_locked=True, scenarios=None, playoff_field=field,
+                   playoff_odds=simulate_bracket([field] * 50, data.predictor))
+
+
+def test_slate_hides_odds_to_make_the_field_once_the_field_is_set(live):
+    locked = _locked(live)
+    assert slate(live)["show_impact"] is True
+    assert slate(locked)["show_impact"] is False
+    html = _render("slate.html", "slate", **slate_context(locked))
+    assert html.count('<tr class="border-t border-ink/20 tr-top">') == len(slate(locked)["rows"])
+    for gone in ("Odds to make the field", "Playoff impact", "impact-cell"):
+        assert gone not in html
+    assert "12-team field is set" in html
+    assert "Our pick" in html and "Vegas Script" in html      # the rest stays
+
+
+def test_playoff_page_shows_the_real_bracket_without_odds_of_getting_in(live):
+    html = _render("playoff.html", "playoff", **playoff_context(_locked(live)))
+    for gone in ("Make field</th>", "Auto bid</th>", "Bye</th>", "Also in the Mix",
+                 "Most Likely Byes", "Games That Matter Most"):
+        assert gone not in html
+    for kept in ("First-Round Byes", "Reach QF</th>", "Win it all</th>", "selection committee's"):
+        assert kept in html
+    unlocked = _render("playoff.html", "playoff", **playoff_context(live))
+    assert "Make field</th>" in unlocked and "Most Likely Byes" in unlocked
+
+
+def test_playoff_page_logs_how_the_odds_moved(live, monkeypatch):
+    import app.pages as pages
+    from cfbrank.odds_history import snapshot
+    team = live.playoff_field[0].team
+    monkeypatch.setattr(pages, "load_history", lambda season: [
+        snapshot(3, {team: 12}), snapshot(4, {team: 40}), snapshot(5, {team: 75})])
+    html = _render("playoff.html", "playoff", **playoff_context(live))
+    assert "How the Odds Moved" in html
+    assert 'aria-label="Odds by week 3 to 5: 12%, 40%, 75%"' in html
+    assert "<polyline" in html
+    # And nothing at all when a season has no history.
+    monkeypatch.setattr(pages, "load_history", lambda season: [])
+    assert "How the Odds Moved" not in _render(
+        "playoff.html", "playoff", **playoff_context(live))
+
+
 def test_slate_page_without_games_says_so():
     html = _render("slate.html", "slate", slate=None)
     assert "No games left to predict" in html and "<table" not in html

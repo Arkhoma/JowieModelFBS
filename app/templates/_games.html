@@ -32,14 +32,16 @@
 {#- Phones: the pick / Script / impact columns are hidden (a four-column
     table doesn't fit), so the Game cell carries the same content as a card.
     One cell, not extra rows, so the zebra striping stays intact. -#}
-{% macro phone_card(g, max_impact) %}
+{% macro phone_card(g, max_impact, show_impact=True) %}
 <div class="sm:hidden mt-2 font-normal">
   {{ pick(g) }}
   {{ script_flag(g) }}
+  {% if show_impact %}
   <div class="mt-2">
     <div class="text-xs text-muted mb-1">Odds to make the field</div>
     {{ impact_bar(g, max_impact) }}{{ movers(g) }}
   </div>
+  {% endif %}
 </div>
 {% endmacro %}
 

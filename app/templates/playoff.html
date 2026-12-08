@@ -9,8 +9,13 @@
   <div>
     <h2 class="page-title text-3xl sm:text-4xl">{{ season }} Playoff Projection</h2>
     <p class="text-sm text-muted mt-1">
+      {% if locked %}
+      The committee's 12-team field. The percentages are for the games still to
+      play, from simulating the bracket {{ "{:,}".format(n_sims) if n_sims else "2,000" }} times.
+      {% else %}
       12-team field, seeded by Resume rank, rebuilt in each of 2,000 simulated
       seasons. Every percentage is how often it happens.
+      {% endif %}
     </p>
   </div>
   {% call(s) season_menu() %}{{ playoff_url(s) }}{% endcall %}
@@ -28,13 +33,13 @@
 {% else %}
 
 <div class="mb-8">
-  <h3 class="page-title text-xl mb-3">Seeds 1&ndash;4: Most Likely Byes</h3>
+  <h3 class="page-title text-xl mb-3">{% if locked %}Seeds 1&ndash;4: First-Round Byes{% else %}Seeds 1&ndash;4: Most Likely Byes{% endif %}</h3>
   <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
     {% for t in field if t.seed <= 4 %}
     <div class="retro-card p-3">
       <p class="text-xs text-muted uppercase tracking-wide">Seed {{ t.seed }}</p>
       <p class="font-bold">{{ team_link(t.team, size="md") }}</p>
-      <p class="text-xs text-muted">{{ t.conference or "Independent" }} &middot; {{ percent(odds.bye[t.team]) }} to get a bye</p>
+      <p class="text-xs text-muted">{{ t.conference or "Independent" }}{% if locked %} &middot; first-round bye{% else %} &middot; {{ percent(odds.bye[t.team]) }} to get a bye{% endif %}</p>
       <p class="text-xs text-muted mt-1">{{ percent(odds.won_it_all[t.team]) }} to win it all</p>
     </div>
     {% endfor %}
@@ -63,14 +68,16 @@
 
 <div class="overflow-x-auto retro-card">
   <table class="stat-table w-full text-sm">
-    <caption class="sr-only">Projected 12-team bracket with playoff odds</caption>
+    <caption class="sr-only">{% if locked %}The 12-team bracket with odds for each round{% else %}Projected 12-team bracket with playoff odds{% endif %}</caption>
     <thead>
       <tr>
         <th scope="col" class="pin-rank text-right px-3 py-2">Seed</th>
         <th scope="col" class="pin-team text-left px-3 py-2">Team</th>
+        {% if not locked %}
         <th scope="col" class="text-right px-3 py-2">Make field</th>
         <th scope="col" class="text-right px-3 py-2">Auto bid</th>
         <th scope="col" class="text-right px-3 py-2">Bye</th>
+        {% endif %}
         <th scope="col" class="text-right px-3 py-2">Reach QF</th>
         <th scope="col" class="text-right px-3 py-2">Reach SF</th>
         <th scope="col" class="text-right px-3 py-2">Reach Final</th>
@@ -85,9 +92,11 @@
           {{ team_link(t.team) }}
           <span class="block text-xs font-normal text-muted team-sub">{{ t.conference or "Independent" }}</span>
         </td>
+        {% if not locked %}
         <td class="text-right px-3 py-2 tabular-nums">{{ percent(odds.made_field[t.team]) }}</td>
         <td class="text-right px-3 py-2 tabular-nums">{{ percent(odds.auto_bid[t.team]) }}</td>
         <td class="text-right px-3 py-2 tabular-nums">{{ percent(odds.bye[t.team]) }}</td>
+        {% endif %}
         <td class="text-right px-3 py-2 tabular-nums">{{ percent(odds.reached_quarterfinal[t.team]) }}</td>
         <td class="text-right px-3 py-2 tabular-nums">{{ percent(odds.reached_semifinal[t.team]) }}</td>
         <td class="text-right px-3 py-2 tabular-nums">{{ percent(odds.reached_championship[t.team]) }}</td>
@@ -122,6 +131,48 @@
           <td class="text-right px-3 py-2 tabular-nums">{{ percent(b.made_field) }}</td>
           <td class="text-right px-3 py-2 tabular-nums">{{ percent(b.auto_bid) }}</td>
           <td class="text-right px-3 py-2 tabular-nums">{{ "%.1f"|format(b.won_it_all) }}%</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% if history %}
+<div class="mt-8">
+  <h3 class="page-title text-xl mb-1">How the Odds Moved</h3>
+  <p class="text-sm text-muted mb-3 max-w-3xl">
+    Each team's chance of making the 12-team field at the end of every week from
+    week {{ history_weeks[0] }} to week {{ history_weeks[-1] }}, replayed with only
+    what was known by then.
+    {% if locked %}The 12 teams that got in come first, in seed order, then the
+    other teams that reached 10% at some point, best latest odds first.
+    {% else %}Teams that reached 10% at some point, best latest odds first.{% endif %}
+  </p>
+  <div class="overflow-x-auto retro-card">
+    <table class="stat-table w-full text-sm">
+      <caption class="sr-only">Odds of making the field by week</caption>
+      <thead>
+        <tr>
+          <th scope="col" class="text-left px-3 py-2">Team</th>
+          <th scope="col" class="text-left px-3 py-2">Week by week</th>
+          <th scope="col" class="text-right px-3 py-2">Peak</th>
+          <th scope="col" class="text-right px-3 py-2">Week {{ history_weeks[-1] }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in history %}
+        <tr class="border-t border-ink/20">
+          <td class="px-3 py-2 font-bold">{{ team_link(t.team) }}</td>
+          <td class="px-3 py-2">
+            <svg viewBox="0 0 {{ spark_size[0] }} {{ spark_size[1] }}" width="{{ spark_size[0] }}" height="{{ spark_size[1] }}" role="img"
+                 aria-label="Odds by week {{ history_weeks[0] }} to {{ history_weeks[-1] }}: {% for v in t.values %}{{ "%.0f"|format(v) }}%{% if not loop.last %}, {% endif %}{% endfor %}">
+              <polyline points="{{ t.spark }}" fill="none" stroke="currentColor" stroke-width="2" class="text-brick"/>
+            </svg>
+          </td>
+          <td class="text-right px-3 py-2 tabular-nums">{{ percent(t.peak) }} <span class="text-xs text-muted">wk {{ t.peak_week }}</span></td>
+          <td class="text-right px-3 py-2 tabular-nums font-bold">{{ percent(t.last) }}</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -174,6 +225,14 @@
 {% endif %}
 
 <p class="text-xs text-muted mt-4">
+  {% if locked %}
+  The 12 teams and their seeds are the selection committee's, not ours. Round
+  odds play the rest of the bracket from those seeds with the same ratings
+  as every other prediction here; the first round is at the higher seed's
+  home field and every round after that is neutral. The odds in "How the Odds
+  Moved" came from a season simulation: each week's ratings, the games still
+  to play, and the 2026&ndash;27 selection rules below, run 2,000 times.
+  {% endif %}
   2026&ndash;27 format. Auto bids: the ACC, Big Ten, Big 12 and SEC champions
   (however they rank); the top-ranked team from the American, Conference USA,
   MAC, Mountain West, Pac-12 and Sun Belt (needn't be a champion); and Notre

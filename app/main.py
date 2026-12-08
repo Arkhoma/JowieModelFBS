@@ -19,6 +19,7 @@ from fastapi.templating import Jinja2Templates
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
+from cfbrank.cfp_field import load_cfp_field  # noqa: E402
 from cfbrank.ensemble import EFFICIENCY_METRIC, EnsembleModel  # noqa: E402
 from cfbrank.form import season_form  # noqa: E402
 from cfbrank.epa_ridge import (  # noqa: E402
@@ -92,6 +93,7 @@ class SeasonModel:
     playoff_odds: object = None
     form: object = None          # cfbrank.form.SeasonForm, or None (pre-2018)
     scenarios: object = None     # cfbrank.scenarios.PlayoffScenarios, or None
+    playoff_locked: bool = False  # True: the field is the committee's, not simulated
 
 def _build_epa_model(season: int, games, margin_prior):
     """Efficiency ratings for one season, or None if unavailable.
@@ -139,7 +141,19 @@ def get_record(season: int) -> dict | None:
 @lru_cache(maxsize=16)
 def get_season(season: int) -> SeasonModel:
     """Fit and cache the rating model for one season."""
-    games = load_season(season)
+    return build_season(season, load_season(season),
+                        load_remaining_schedule(season))
+
+
+def build_season(season: int, games, remaining, *,
+                 real_field: bool = True) -> SeasonModel:
+    """Fit one season from `games` (played) and `remaining` (still to play).
+
+    get_season passes everything the data holds. tools/build_odds_history.py
+    passes the season as it stood after an earlier week, with
+    `real_field=False` so those weeks aren't overwritten by the committee's
+    picks (cfbrank.cfp_field), which didn't exist yet.
+    """
     # Shrink toward a roster-aware preseason estimate rather than league
     # average: last three seasons plus returning production and portal
     # moves (cfbrank.prior_model). Without a prior, week-3 ratings are
@@ -196,7 +210,6 @@ def get_season(season: int) -> SeasonModel:
     # can't quietly disagree about how a shared game turned out.
     # Seasons with nothing left to play (remaining == []) still work --
     # every team just projects to its final record with 0 games left.
-    remaining = load_remaining_schedule(season)
     sim = simulate_remaining(remaining, predictor)
     projections = project_all([team for team, _ in ranked], records, sim)
     conference_races = project_conference_races(conference_of, games, sim)
@@ -208,20 +221,11 @@ def get_season(season: int) -> SeasonModel:
     # once from each conference's likeliest finisher -- a diffuse race
     # like the SEC's would otherwise be represented by one team that
     # usually isn't the one who wins it.
-    champions = simulate_conference_champions(conference_of, games, sim)
-    ranked_teams, simulated_ranks = simulate_resume_ranks(
-        resumes, model, predictor.errors, sim)
-    try:
-        fields = simulate_fields(ranked_teams, simulated_ranks,
-                                 conference_of, champions)
-        playoff_odds = simulate_bracket(fields, predictor)
-        playoff_field = consensus_field(playoff_odds, resume_rank, conference_of)
-        # "What if" questions are filters over these same simulated seasons.
-        scenarios = PlayoffScenarios.from_fields(sim, fields)
-    except ValueError:
-        # Too few ranked conferences/teams for a 12-team field (a thin
-        # fixture season, say) -- no playoff page rather than a broken one.
-        playoff_field, playoff_odds, scenarios = None, None, None
+    committee_field = (load_cfp_field(season, resume_rank, conference_of)
+                       if real_field else None)
+    playoff_field, playoff_odds, scenarios = _playoff_projection(
+        games, sim, resumes, model, predictor, resume_rank, conference_of,
+        committee_field)
 
     rankings = []
     for rank, (team, rating) in enumerate(ranked, 1):
@@ -267,8 +271,39 @@ def get_season(season: int) -> SeasonModel:
         playoff_field=playoff_field,
         playoff_odds=playoff_odds,
         scenarios=scenarios,
+        playoff_locked=committee_field is not None,
         form=season_form(season),
     )
+
+
+def _playoff_projection(games, sim, resumes, model, predictor, resume_rank,
+                        conference_of, committee_field):
+    """(field, bracket odds, scenarios) -- or Nones for a season too thin
+    to field 12 teams.
+
+    Once the committee has picked (`committee_field`), nothing is left to
+    simulate about WHO is in: the bracket odds are played out from that one
+    field, and there are no scenarios (every "does this game change who
+    makes it" answer is no). The pages read `scenarios is None` as "don't
+    show odds of making the field".
+    """
+    if committee_field is not None:
+        return (committee_field,
+                simulate_bracket([committee_field] * sim.n_sims, predictor), None)
+    champions = simulate_conference_champions(conference_of, games, sim)
+    ranked_teams, simulated_ranks = simulate_resume_ranks(
+        resumes, model, predictor.errors, sim)
+    try:
+        fields = simulate_fields(ranked_teams, simulated_ranks,
+                                 conference_of, champions)
+        odds = simulate_bracket(fields, predictor)
+        # "What if" questions are filters over these same simulated seasons.
+        return (consensus_field(odds, resume_rank, conference_of), odds,
+                PlayoffScenarios.from_fields(sim, fields))
+    except ValueError:
+        # Too few ranked conferences/teams for a 12-team field (a thin
+        # fixture season, say) -- no playoff page rather than a broken one.
+        return None, None, None
 
 
 def _vegas_script(games) -> VegasScript | None:

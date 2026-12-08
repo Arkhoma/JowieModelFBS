@@ -200,4 +200,7 @@ def slate(data, now: datetime | None = None) -> dict | None:
     rows.sort(key=lambda r: (-r["impact"],
                              min(r["home_rank"] or 999, r["away_rank"] or 999)))
     return {"week": week, "rows": rows, "n_sims": n_sims(data),
+            # No scenarios = the field is set (or can't be simulated), so
+            # "odds to make the field" would say nothing.
+            "show_impact": data.scenarios is not None,
             "max_impact": max((r["impact"] for r in rows), default=0.0) or 1.0}
