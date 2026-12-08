@@ -340,6 +340,8 @@ def playoff_context(data) -> dict:
         # How each team's odds of making the field moved week to week.
         "history_weeks": [s["week"] for s in snapshots],
         "history": odds_traces(snapshots, always_show=committee),
+        # team -> seed for the committee's 12 (empty until the field is set)
+        "seeds": {t.team: t.seed for t in data.playoff_field} if committee else {},
         "spark_size": (SPARK_WIDTH, SPARK_HEIGHT),
         # Nothing left to play: the bracket is a what-if on final ratings.
         "season_complete": not data.remaining,

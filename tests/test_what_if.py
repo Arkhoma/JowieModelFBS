@@ -195,10 +195,12 @@ def test_playoff_page_shows_the_real_bracket_without_odds_of_getting_in(live):
     for gone in ("Make field</th>", "Auto bid</th>", "Bye</th>", "Also in the Mix",
                  "Most Likely Byes", "Games That Matter Most"):
         assert gone not in html
-    for kept in ("First-Round Byes", "Reach QF</th>", "Win it all</th>", "selection committee's"):
+    for kept in ("First-Round Byes", ">Reach QF<", ">Win it all<", "selection committee's"):
         assert kept in html
+    assert "most often in the field" not in html          # that's the simulated bracket
     unlocked = _render("playoff.html", "playoff", **playoff_context(live))
     assert "Make field</th>" in unlocked and "Most Likely Byes" in unlocked
+    assert "most often in the field" in unlocked
 
 
 def test_playoff_page_logs_how_the_odds_moved(live, monkeypatch):

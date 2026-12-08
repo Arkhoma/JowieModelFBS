@@ -140,20 +140,40 @@ def test_this_week_lists_games_most_important_first_or_says_none_are_left(browse
     assert browser_page.problems == []
 
 
-def test_this_week_on_a_phone_shows_the_playoff_impact_without_sideways_scrolling(browser_page):
+def test_this_week_on_a_phone_fits_without_sideways_scrolling(browser_page):
     """The impact column once sat off-screen on phones. Now each game's cell
-    carries it, and exactly one copy of the bar is visible per game."""
+    carries it, and exactly one copy of the bar is visible per game. Once
+    the CFP field is set there is no impact to show, so no bar at all."""
     page = browser_page.page
     page.set_viewport_size({"width": 390, "height": 800})
     browser_page.open(PAGES["this week"])
     first = page.locator(".stat-table tbody tr").first
     if first.count() == 0:
         pytest.skip("no games this week")
-    expect(first.locator(".bg-brick:visible")).to_have_count(1)
+    has_impact = page.locator(".impact-cell").count() > 0   # in the page, even if hidden
+    expect(first.locator(".bg-brick:visible")).to_have_count(1 if has_impact else 0)
     assert page.evaluate("""() => {
         const wrap = document.querySelector('.stat-table').parentElement;
         return wrap.scrollWidth <= wrap.clientWidth + 1;
     }""")
+
+
+@pytest.mark.parametrize("width", [360, 390], ids=["small-phone", "phone"])
+def test_playoff_tables_fit_a_phone_once_the_field_is_set(browser_page, width):
+    """The title-odds and result columns once sat off-screen on phones.
+    Before selection the odds table has nine columns and scrolls on purpose,
+    so this only applies to the committee's four-column bracket."""
+    page = browser_page.page
+    page.set_viewport_size({"width": width, "height": 800})
+    browser_page.open(PAGES["playoff"])
+    if page.get_by_text("First-Round Byes").count() == 0:
+        pytest.skip("the CFP field isn't set yet")
+    overflowing = page.locator(".stat-table").evaluate_all("""tables => tables
+        .map(t => t.parentElement)
+        .filter(w => w.scrollWidth > w.clientWidth + 1)
+        .length""")
+    assert overflowing == 0
+    assert browser_page.problems == []
 
 
 def test_the_season_record_fits_a_phone_and_opens_week_by_week(browser_page):

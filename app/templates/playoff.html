@@ -67,28 +67,28 @@
 </div>
 
 <div class="overflow-x-auto retro-card">
-  <table class="stat-table w-full text-sm">
+  <table class="stat-table w-full {% if locked %}fit-phone text-xs sm:text-sm{% else %}text-sm{% endif %}">
     <caption class="sr-only">{% if locked %}The 12-team bracket with odds for each round{% else %}Projected 12-team bracket with playoff odds{% endif %}</caption>
     <thead>
       <tr>
-        <th scope="col" class="pin-rank text-right px-3 py-2">Seed</th>
-        <th scope="col" class="pin-team text-left px-3 py-2">Team</th>
+        <th scope="col" class="{% if not locked %}pin-rank {% endif %}text-right px-3 py-2"><span class="sm:hidden" title="Seed">#</span><span class="hidden sm:inline">Seed</span></th>
+        <th scope="col" class="{% if not locked %}pin-team {% endif %}text-left px-3 py-2">Team</th>
         {% if not locked %}
         <th scope="col" class="text-right px-3 py-2">Make field</th>
         <th scope="col" class="text-right px-3 py-2">Auto bid</th>
         <th scope="col" class="text-right px-3 py-2">Bye</th>
         {% endif %}
-        <th scope="col" class="text-right px-3 py-2">Reach QF</th>
-        <th scope="col" class="text-right px-3 py-2">Reach SF</th>
-        <th scope="col" class="text-right px-3 py-2">Reach Final</th>
-        <th scope="col" class="text-right px-3 py-2">Win it all</th>
+        <th scope="col" class="text-right px-3 py-2"><span class="sm:hidden" title="Reach the quarterfinals">QF</span><span class="hidden sm:inline">Reach QF</span></th>
+        <th scope="col" class="text-right px-3 py-2"><span class="sm:hidden" title="Reach the semifinals">SF</span><span class="hidden sm:inline">Reach SF</span></th>
+        <th scope="col" class="text-right px-3 py-2"><span class="sm:hidden" title="Reach the final">Final</span><span class="hidden sm:inline">Reach Final</span></th>
+        <th scope="col" class="text-right px-3 py-2"><span class="sm:hidden" title="Win the title">Title</span><span class="hidden sm:inline">Win it all</span></th>
       </tr>
     </thead>
     <tbody>
       {% for t in field %}
       <tr class="border-t border-ink/20 {% if t.seed <= 4 %}top12{% endif %}">
-        <td class="pin-rank text-right px-3 py-2 tabular-nums font-bold">{{ t.seed }}</td>
-        <td class="pin-team px-3 py-2 font-bold">
+        <td class="{% if not locked %}pin-rank {% endif %}text-right px-3 py-2 tabular-nums font-bold">{{ t.seed }}</td>
+        <td class="{% if not locked %}pin-team {% endif %}px-3 py-2 font-bold">
           {{ team_link(t.team) }}
           <span class="block text-xs font-normal text-muted team-sub">{{ t.conference or "Independent" }}</span>
         </td>
@@ -145,20 +145,21 @@
   <p class="text-sm text-muted mb-3 max-w-3xl">
     Each team's chance of making the 12-team field at the end of every week from
     week {{ history_weeks[0] }} to week {{ history_weeks[-1] }}, replayed with only
-    what was known by then.
+    what was known by then, through week {{ history_weeks[-1] }}, before the conference title games.
     {% if locked %}The 12 teams that got in come first, in seed order, then the
-    other teams that reached 10% at some point, best latest odds first.
+    other teams that reached 10% at some point, best latest odds first. The
+    last read stops before the title games, so it can differ from the committee's pick.
     {% else %}Teams that reached 10% at some point, best latest odds first.{% endif %}
   </p>
   <div class="overflow-x-auto retro-card">
-    <table class="stat-table w-full text-sm">
+    <table class="stat-table fit-phone w-full text-sm">
       <caption class="sr-only">Odds of making the field by week</caption>
       <thead>
         <tr>
           <th scope="col" class="text-left px-3 py-2">Team</th>
           <th scope="col" class="text-left px-3 py-2">Week by week</th>
           <th scope="col" class="text-right px-3 py-2">Peak</th>
-          <th scope="col" class="text-right px-3 py-2">Week {{ history_weeks[-1] }}</th>
+          <th scope="col" class="text-right px-3 py-2">{% if locked %}Result{% else %}Wk {{ history_weeks[-1] }}{% endif %}</th>
         </tr>
       </thead>
       <tbody>
@@ -166,13 +167,13 @@
         <tr class="border-t border-ink/20">
           <td class="px-3 py-2 font-bold">{{ team_link(t.team) }}</td>
           <td class="px-3 py-2">
-            <svg viewBox="0 0 {{ spark_size[0] }} {{ spark_size[1] }}" width="{{ spark_size[0] }}" height="{{ spark_size[1] }}" role="img"
+            <svg viewBox="0 0 {{ spark_size[0] }} {{ spark_size[1] }}" style="width: clamp(4rem, 18vw, 7.5rem); height: auto" role="img"
                  aria-label="Odds by week {{ history_weeks[0] }} to {{ history_weeks[-1] }}: {% for v in t.values %}{{ "%.0f"|format(v) }}%{% if not loop.last %}, {% endif %}{% endfor %}">
               <polyline points="{{ t.spark }}" fill="none" stroke="currentColor" stroke-width="2" class="text-brick"/>
             </svg>
           </td>
-          <td class="text-right px-3 py-2 tabular-nums">{{ percent(t.peak) }} <span class="text-xs text-muted">wk {{ t.peak_week }}</span></td>
-          <td class="text-right px-3 py-2 tabular-nums font-bold">{{ percent(t.last) }}</td>
+          <td class="text-right px-3 py-2 tabular-nums">{{ percent(t.peak) }} <span class="block text-xs text-muted">wk {{ t.peak_week }}</span></td>
+          <td class="text-right px-3 py-2 tabular-nums font-bold">{% if locked %}{% if t.team in seeds %}#{{ seeds[t.team] }} seed{% else %}<span class="text-muted font-normal">Out</span>{% endif %}{% else %}{{ percent(t.last) }}{% endif %}</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -241,11 +242,12 @@
   top 12 sits at the bottom. Rank is the Resume rank, re-run in each simulated
   season, and "champion" means the best in-conference record that season
   (head-to-head breaks ties), so a
-  wide-open race sends different teams in different seasons. The bracket shows
+  wide-open race sends different teams in different seasons.
+  {% if not locked %}The bracket shows
   the 12 teams most often in the field: the four likeliest byes take seeds
   1&ndash;4, the rest by average seed when they got in. Odds count every
-  simulated season, including ones where someone not shown gets in. Older
-  seasons are what-ifs under these rules.
+  simulated season, including ones where someone not shown gets in.{% endif %}
+  Older seasons are what-ifs under these rules.
 </p>
 
 {% endif %}

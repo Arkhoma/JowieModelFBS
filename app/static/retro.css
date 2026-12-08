@@ -201,6 +201,9 @@ select:focus-visible, summary:focus-visible, [role="option"]:focus-visible {
 
 @media (max-width: 639px) {
   .stat-table th, .stat-table td { padding-left: .5rem; padding-right: .5rem; }
+  /* A table that must fit without scrolling (the playoff bracket once the
+     field is set): six columns don't fit a 360px phone at .5rem a side. */
+  .stat-table.fit-phone th, .stat-table.fit-phone td { padding-left: .25rem; padding-right: .25rem; }
   .segmented a { padding: .4rem .6rem; font-size: .8rem; }
 }
 
