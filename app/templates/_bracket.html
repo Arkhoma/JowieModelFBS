@@ -1,31 +1,43 @@
 {#- The 12-team bracket. `bracket` is cfbrank.bracket.Bracket: real scores for
     games already played, the model's pick (with its win %) for the rest.
-    team_link / percent come from the page context. -#}
+    team_link / percent come from the page context.
+
+    bracket.js lets a visitor re-pick the games still to come. It only fills
+    in the hooks marked data-* below (team chips, percentages, footers); the
+    layout is all here, so the page works the same without JavaScript. -#}
 
 {% macro side(s, g) %}
 {% set picked = s.team.team == g.winner %}
-<div class="bracket-team{% if picked %} is-winner{% endif %}{% if g.played and not picked %} is-loser{% endif %}">
-  <span class="bracket-name">
+<div class="bracket-team{% if picked %} is-winner{% endif %}{% if g.played and not picked %} is-loser{% endif %}" data-row>
+  <span class="bracket-name" data-name>
     {{ team_link(s.team.team, size="sm", lead="#%d"|format(s.team.seed)) }}
     {% if picked %}<span class="sr-only">({{ "winner" if g.played else "projected winner" }})</span>{% endif %}
   </span>
   {% if s.points is not none %}
   <span class="bracket-tail tabular-nums">{{ s.points }}</span>
   {% elif s.reach is not none %}
-  <span class="bracket-tail tabular-nums" title="Chance to reach this game">{{ percent(s.reach) }}<span class="sr-only"> chance to reach this game</span></span>
+  <span class="bracket-tail tabular-nums" title="Chance to reach this game" data-tail>{{ percent(s.reach) }}<span class="sr-only"> chance to reach this game</span></span>
+  {% elif not g.played %}
+  <span class="bracket-tail tabular-nums" data-tail></span>
   {% endif %}
 </div>
 {% endmacro %}
 
-<section aria-labelledby="bracket-title" class="mb-8">
+<section aria-labelledby="bracket-title" class="mb-8" data-bracket>
   <h3 id="bracket-title" class="page-title text-xl mb-1">The Bracket</h3>
-  <p class="text-sm text-muted mb-3 max-w-3xl">
+  <p class="text-sm text-muted mb-3 max-w-3xl" data-bracket-intro>
     Solid boxes are games already played, with the real score. Dashed boxes
     are still to come: they show our pick and its win chance, and the
     favorite moves on, so read them as the most likely path, not a forecast.
     The percentage on a team is its chance to reach that game, with every
     upset along the way counted.
   </p>
+
+  {# Hidden until bracket.js runs: without JavaScript there is nothing to press. #}
+  <div class="bracket-controls mb-3" data-bracket-controls hidden>
+    <button type="button" class="retro-btn" data-bracket-toggle aria-pressed="false">Make your own picks</button>
+    <p class="text-sm" data-bracket-summary aria-live="polite"></p>
+  </div>
 
   <div class="bracket">
     {% for round in bracket.rounds %}
@@ -34,7 +46,7 @@
       <div class="bracket-games">
         {% for g in round.games %}
         {% set p = g.top_win_probability %}
-        <div class="bracket-game retro-card{% if not g.played %} is-projected{% endif %}">
+        <div class="bracket-game retro-card{% if not g.played %} is-projected{% endif %}" data-game="{{ g.id }}">
           {{ side(g.top, g) }}
           {{ side(g.bottom, g) }}
           <p class="bracket-foot text-xs text-muted">
@@ -42,7 +54,9 @@
             Final
             {% else %}
             {% set wp = p if g.winner == g.top.team.team else 1 - p %}
-            {% if (wp * 100)|round|int == 50 %}Toss-up: <strong>{{ g.winner }}</strong> by a hair{% else %}Pick: <strong>{{ g.winner }}</strong> {{ percent(wp * 100) }}{% endif %}
+            <span data-pick-text>
+              {% if (wp * 100)|round|int == 50 %}Toss-up: <strong>{{ g.winner }}</strong> by a hair{% else %}Pick: <strong>{{ g.winner }}</strong> {{ percent(wp * 100) }}{% endif %}
+            </span>
             {% endif %}
             {%- if round.name == "Round of 12" %} &middot; at {{ g.top.team.team }}{% endif %}
           </p>
@@ -53,11 +67,11 @@
     {% endfor %}
 
     <div class="bracket-round bracket-champion">
-      <h4 class="bracket-heading text-xs text-muted uppercase tracking-wide">{{ "Champion" if bracket.champion_known else "Projected champion" }}</h4>
+      <h4 class="bracket-heading text-xs text-muted uppercase tracking-wide" data-champion-heading>{{ "Champion" if bracket.champion_known else "Projected champion" }}</h4>
       <div class="bracket-games">
         <div class="bracket-game retro-card stat-accent">
-          <p class="font-bold text-lg">{{ team_link(bracket.champion.team, size="md") }}</p>
-          <p class="text-xs">
+          <p class="font-bold text-lg" data-champion-name>{{ team_link(bracket.champion.team, size="md") }}</p>
+          <p class="text-xs" data-champion-note>
             #{{ bracket.champion.seed }} seed
             {%- if bracket.champion_pct is not none %} &middot; {{ percent(bracket.champion_pct) }} to win{% endif %}
           </p>
@@ -65,4 +79,13 @@
       </div>
     </div>
   </div>
+
+  {# One chip per team (logo, seed, name) for bracket.js to move between
+     games, and the numbers it needs to price any matchup. #}
+  <div hidden data-chips>
+    {% for t in field %}<span data-chip="{{ t.team }}">{{ team_link(t.team, size="sm", lead="#%d"|format(t.seed)) }}</span>{% endfor %}
+  </div>
+  <script type="application/json" data-bracket-data>{{ bracket_json | tojson }}</script>
 </section>
+<script src="{{ nav.static }}/win_model.js" defer></script>
+<script src="{{ nav.static }}/bracket.js" defer></script>

@@ -31,7 +31,8 @@ from cfbrank.logos import team_logo_id
 from cfbrank.odds_history import (
     SPARK_HEIGHT, SPARK_WIDTH, load_history, odds_traces,
 )
-from cfbrank.bracket import build_bracket, cfp_results
+from cfbrank.bracket import bracket_data, build_bracket, cfp_results
+from cfbrank.static_export import win_model_payload
 from cfbrank.time_machine import season_snapshot
 
 
@@ -333,7 +334,7 @@ def playoff_context(data) -> dict:
         # True: these are the committee's 12, so "odds of making it" are moot.
         "locked": data.playoff_locked,
         # Real results where games are played, the model's pick elsewhere.
-        "bracket": bracket_for(data) if has_field else None,
+        **_bracket_context(data, has_field),
         "bubble": bubble_teams(data) if has_field else [],
         "key_games": key_games(data) if has_field else [],
         "n_sims": n_sims(data),
@@ -409,10 +410,17 @@ def team_game_log(team: str, games: list, remaining: list, predictor) -> list[di
     return entries
 
 
-def bracket_for(data):
-    """The drawn bracket. Real results only count against the committee's
-    field: a simulated field is a what-if, so nothing in it has been played."""
+def _bracket_context(data, has_field: bool) -> dict:
+    """The drawn bracket and the data its script needs.
+
+    Real results only count against the committee's field: a simulated
+    field is a what-if, so nothing in it has been played."""
+    if not has_field:
+        return {"bracket": None, "bracket_json": None}
     results = (cfp_results(data.playoff_field, data.games)
                if data.playoff_locked else {})
-    return build_bracket(data.playoff_field, data.playoff_odds,
-                         data.predictor, results)
+    bracket = build_bracket(data.playoff_field, data.playoff_odds,
+                            data.predictor, results)
+    model = win_model_payload(data.predictor, [t.team for t in data.playoff_field])
+    return {"bracket": bracket,
+            "bracket_json": bracket_data(bracket, data.playoff_field, model)}

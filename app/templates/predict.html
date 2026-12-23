@@ -45,6 +45,7 @@
 {% if static_build %}
 <script type="application/json" id="model-data">{{ model_json | tojson }}</script>
 <script type="application/json" id="team-logos">{{ logo_ids | tojson }}</script>
+<script src="{{ nav.static }}/win_model.js" defer></script>
 <script src="{{ nav.static }}/predict.js" defer></script>
 {% else %}
 {# Only the live form posts via htmx; no other page loads it. #}

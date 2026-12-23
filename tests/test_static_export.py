@@ -16,7 +16,7 @@ from cfbrank.games import load_season
 from cfbrank.offdef_prior import fit_points_model
 from cfbrank.predict import Predictor
 from cfbrank.ridge import fit
-from cfbrank.static_export import predictor_payload
+from cfbrank.static_export import predictor_payload, win_model_payload
 
 FITTED = {"lambda_": 5, "margin_scale": 28.0, "halflife": 1e6}
 MATCHUPS = [
@@ -84,6 +84,17 @@ def test_payload_omits_total_model_when_absent(games_2024, margin_model):
     payload = predictor_payload(predictor, ["Ohio State", "Michigan"])
     assert "offense" not in payload
     assert "total_mean" not in payload
+
+
+def test_the_bracket_gets_the_same_win_numbers_as_the_predict_page(games_2024, margin_model):
+    """win_model.js prices a game from these three keys on both pages, so
+    the slimmer payload must be a verbatim slice of the full one."""
+    predictor = Predictor.from_model(margin_model, games_2024)
+    teams = ["Ohio State", "Michigan"]
+    slim = win_model_payload(predictor, teams)
+    full = predictor_payload(predictor, teams)
+    assert set(slim) == {"home_field", "errors", "calibrated"}
+    assert all(slim[key] == full[key] for key in slim)
 
 
 def test_payload_reconstructs_a_full_prediction(games_2024, margin_model):

@@ -23,6 +23,20 @@ from .predict import Predictor
 from .vegas_script import MARKET_WEIGHT, OURS_WEIGHT, SCRIPT_IN_POINTS
 
 
+def win_model_payload(predictor: Predictor, teams: list[str]) -> dict:
+    """The least win_model.js needs to turn two teams into a win probability:
+    home field, the sorted historical errors, and each team's calibrated
+    rating. Skips anyone the model itself doesn't know."""
+    model = predictor.model
+    return {
+        "home_field": model.home_field,
+        "errors": sorted(float(e) for e in predictor.errors),
+        "calibrated": {
+            t: model.calibrated_rating(t) for t in teams if t in model.ratings
+        },
+    }
+
+
 def predictor_payload(predictor: Predictor, teams: list[str]) -> dict:
     """Everything predict.js needs to predict games among `teams`.
 
@@ -34,15 +48,9 @@ def predictor_payload(predictor: Predictor, teams: list[str]) -> dict:
     model = predictor.model
     total_model = predictor.total_model
 
-    payload = {
-        "home_field": model.home_field,
-        "average_total": predictor.average_total,
-        "errors": sorted(float(e) for e in predictor.errors),
-        "rating": {t: model.rating(t) for t in teams if t in model.ratings},
-        "calibrated": {
-            t: model.calibrated_rating(t) for t in teams if t in model.ratings
-        },
-    }
+    payload = win_model_payload(predictor, teams)
+    payload["average_total"] = predictor.average_total
+    payload["rating"] = {t: model.rating(t) for t in teams if t in model.ratings}
     if total_model is not None:
         payload["offense"] = {
             t: total_model.offense_rating(t)

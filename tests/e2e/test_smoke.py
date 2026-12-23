@@ -206,6 +206,85 @@ def test_the_playoff_bracket_is_drawn_and_fits(browser_page, width):
     assert browser_page.problems == []
 
 
+def _picks_text(bracket):
+    """Each projected game's footer, with the wording of the mode stripped:
+    the team and the percentage are what must not change."""
+    texts = bracket.locator("[data-pick-text]").all_inner_texts()
+    return [" ".join(t.replace("Your ", "").replace("Pick", "pick").split()).lower()
+            .replace("pick: ", "").replace("toss-up: ", "") for t in texts]
+
+
+def test_your_own_bracket_starts_from_our_picks_and_prices_the_same(browser_page):
+    """The browser prices games with win_model.js, the server with Python.
+    Before a single click the two must agree on every game, or the numbers
+    on the page would change the moment someone pressed the button."""
+    page = browser_page.page
+    browser_page.open(PAGES["playoff"])
+    bracket = page.locator("section[aria-labelledby=bracket-title]")
+    toggle = bracket.locator("[data-bracket-toggle]")
+    if toggle.count() == 0 or not toggle.is_visible():
+        pytest.skip("no games left to pick")
+    before = _picks_text(bracket)
+    assert before, "expected at least one projected game"
+
+    toggle.click()
+    expect(toggle).to_have_attribute("aria-pressed", "true")
+    assert _picks_text(bracket) == before
+    expect(bracket.locator("[data-bracket-summary]")).to_contain_text("Chance all")
+    # The intro describes OUR picks and what the percentages meant there.
+    expect(bracket.locator("[data-bracket-intro]")).to_be_hidden()
+
+    toggle.click()                                   # back to the server's drawing
+    expect(toggle).to_have_attribute("aria-pressed", "false")
+    expect(bracket.locator("[data-bracket-intro]")).to_be_visible()
+    assert _picks_text(bracket) == before
+    assert bracket.locator("[role=button]").count() == 0
+    assert browser_page.problems == []
+
+
+def test_picking_an_underdog_moves_them_on_and_changes_the_champion_line(browser_page):
+    page = browser_page.page
+    browser_page.open(PAGES["playoff"])
+    bracket = page.locator("section[aria-labelledby=bracket-title]")
+    toggle = bracket.locator("[data-bracket-toggle]")
+    if toggle.count() == 0 or not toggle.is_visible():
+        pytest.skip("no games left to pick")
+    toggle.click()
+
+    # The earliest unplayed game that feeds another one.
+    game = bracket.locator(".bracket-game.is-projected:not([data-game=final])").first
+    team = game.locator("[data-row]:not(.is-winner)").get_attribute("data-pick-team")
+    underdog = game.locator(f"[data-row][data-pick-team='{team}']")    # by name: "not the winner" changes on click
+    underdog.click()
+
+    expect(underdog).to_have_attribute("aria-pressed", "true")
+    expect(game.locator("[data-row].is-winner")).to_have_count(1)
+    # They show up again in the next round, where they now play.
+    assert bracket.locator(f"[data-row][data-pick-team='{team}']").count() >= 2
+    expect(bracket.locator("[data-champion-heading]")).to_have_text("Your champion")
+    # The seed is on the card's second line; it isn't repeated in the name.
+    expect(bracket.locator("[data-champion-name] .team-lead")).to_have_count(0)
+
+    # The keyboard works too: Enter on the other side picks it back.
+    game.locator(f"[data-row]:not([data-pick-team='{team}'])").focus()
+    page.keyboard.press("Enter")
+    expect(underdog).to_have_attribute("aria-pressed", "false")
+    assert browser_page.problems == []
+
+
+def test_the_interactive_bracket_still_fits_a_small_phone(browser_page):
+    page = browser_page.page
+    page.set_viewport_size({"width": 360, "height": 800})
+    browser_page.open(PAGES["playoff"])
+    toggle = page.locator("[data-bracket-toggle]")
+    if toggle.count() == 0 or not toggle.is_visible():
+        pytest.skip("no games left to pick")
+    toggle.click()
+    page.locator(".bracket-game.is-projected [data-row]:not(.is-winner)").first.click()
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    assert browser_page.problems == []
+
+
 def test_the_season_record_fits_a_phone_and_opens_week_by_week(browser_page):
     """The record table once spilled off a phone screen (seven columns)."""
     page = browser_page.page

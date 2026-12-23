@@ -11,7 +11,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from cfbrank.bracket import (  # noqa: E402
-    Bracket, build_bracket, cfp_results, winners_only,
+    Bracket, bracket_data, build_bracket, cfp_results, winners_only,
 )
 from cfbrank.games import POSTSEASON, Game  # noqa: E402
 from cfbrank.playoff import PlayoffTeam, simulate_bracket  # noqa: E402
@@ -148,3 +148,43 @@ def test_projected_games_carry_the_models_probability():
     drawn, _ = bracket()
     final = drawn.rounds[3].games[0]
     assert final.top_win_probability == pytest.approx(0.7)
+
+
+# --- What the page's script is given ----------------------------------
+
+def _data(drawn):
+    return bracket_data(drawn, FIELD, {"home_field": 2.5, "errors": [], "calibrated": {}})
+
+
+def test_every_game_has_a_unique_id_and_feeders_come_first():
+    """The script walks the list once, so a game must never precede a game
+    whose winner it needs."""
+    games = _data(bracket()[0])["games"]
+    ids = [g["id"] for g in games]
+    assert len(ids) == len(set(ids)) == 11
+    seen = set()
+    for g in games:
+        for kind, value in g["inputs"]:
+            assert kind == "team" or value in seen, f"{g['id']} needs {value} first"
+        seen.add(g["id"])
+
+
+def test_the_draw_is_wired_the_way_the_real_bracket_is():
+    games = {g["id"]: g for g in _data(bracket()[0])["games"]}
+    assert games["qf-1"]["inputs"] == [["team", "S1"], ["game", "r1-8"]]     # 1 draws the 8/9 winner
+    assert games["qf-4"]["inputs"] == [["team", "S4"], ["game", "r1-5"]]     # 4 draws the 5/12 winner
+    assert games["r1-8"]["inputs"] == [["team", "S8"], ["team", "S9"]]
+    assert games["sf-1"]["inputs"] == [["game", "qf-1"], ["game", "qf-4"]]
+    assert games["sf-2"]["inputs"] == [["game", "qf-2"], ["game", "qf-3"]]
+    assert games["final"]["inputs"] == [["game", "sf-1"], ["game", "sf-2"]]
+
+
+def test_the_script_is_told_which_games_are_over_and_who_hosts():
+    games = {g["id"]: g for g in _data(bracket(game("S8", "S9", 10, 24))[0])["games"]}
+    assert games["r1-8"]["played"] and games["r1-8"]["winner"] == "S9"
+    assert not games["qf-1"]["played"]
+    assert games["r1-5"]["neutral"] is False and games["qf-1"]["neutral"] is True
+
+
+def test_the_script_gets_every_seed():
+    assert _data(bracket()[0])["seeds"] == {f"S{i}": i for i in range(1, 13)}

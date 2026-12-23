@@ -53,6 +53,12 @@ class Slot:
 
 @dataclass(frozen=True, slots=True)
 class BracketGame:
+    id: str
+    """Stable name ("r1-8", "qf-1", "sf-1", "final"): the page's script
+    finds the game's card by it."""
+    inputs: tuple[tuple[str, str], tuple[str, str]]
+    """Who plays: each side is ("team", name), or ("game", id) for the
+    winner of an earlier game."""
     top: Slot
     """The higher seed."""
     bottom: Slot
@@ -108,6 +114,25 @@ def winners_only(results: Mapping[frozenset[str], CfpResult]) -> dict[frozenset[
     return {pair: r.winner for pair, r in results.items()}
 
 
+def bracket_data(bracket: Bracket, field: Iterable[PlayoffTeam], model: dict) -> dict:
+    """What bracket.js needs to let a visitor re-pick the games still to come.
+
+    The page already holds every card; the script only works out who is in
+    each game and what the model makes of it. `model` is the
+    `win_model_payload`. Games are listed feeders-first, so one pass in
+    order always knows who won the games a later game depends on.
+    """
+    return {
+        "model": model,
+        "seeds": {t.team: t.seed for t in field},
+        "games": [
+            {"id": g.id, "inputs": [list(side) for side in g.inputs],
+             "played": g.played, "winner": g.winner, "neutral": round_index > 0}
+            for round_index, r in enumerate(bracket.rounds) for g in r.games
+        ],
+    }
+
+
 def build_bracket(
     field: list[PlayoffTeam], odds: BracketOdds, predictor,
     results: Mapping[frozenset[str], CfpResult] | None = None,
@@ -118,7 +143,7 @@ def build_bracket(
     reach_by_round = (None, odds.reached_quarterfinal,
                       odds.reached_semifinal, odds.reached_championship)
 
-    def play(round_index: int, a: PlayoffTeam, b: PlayoffTeam,
+    def play(round_index: int, game_id: str, inputs, a: PlayoffTeam, b: PlayoffTeam,
              ) -> tuple[BracketGame, PlayoffTeam]:
         """One game between a (the higher seed) and b; returns it and who advances."""
         done = results.get(frozenset((a.team, b.team)))
@@ -134,10 +159,12 @@ def build_bracket(
 
         if done:
             winner = a if done.winner == a.team else b
-            return BracketGame(slot(a), slot(b), True, winner.team, None), winner
+            return (BracketGame(game_id, inputs, slot(a), slot(b), True, winner.team, None),
+                    winner)
         p = predictor.predict(a.team, b.team, neutral_site=round_index > 0).home_win_probability
         winner = a if p >= 0.5 else b
-        return BracketGame(slot(a), slot(b), False, winner.team, p), winner
+        return (BracketGame(game_id, inputs, slot(a), slot(b), False, winner.team, p),
+                winner)
 
     # Display order puts each game next to the two that feed it.
     qf_order = [seed for pair in SEMIFINAL_PAIRS for seed in pair]
@@ -146,7 +173,9 @@ def build_bracket(
     round1, qf_opponent = [], {}
     for bye_seed in qf_order:
         hi, _ = QUARTERFINAL_DRAW[bye_seed]
-        game, advancing = play(0, by_seed[hi], by_seed[first_round_pairs[hi]])
+        lo = first_round_pairs[hi]
+        game, advancing = play(0, f"r1-{hi}", (("team", by_seed[hi].team), ("team", by_seed[lo].team)),
+                               by_seed[hi], by_seed[lo])
         round1.append(game)
         qf_opponent[bye_seed] = advancing
 
@@ -154,18 +183,21 @@ def build_bracket(
     for bye_seed in qf_order:
         bye_team, opponent = by_seed[bye_seed], qf_opponent[bye_seed]
         top, bottom = sorted((bye_team, opponent), key=lambda t: t.seed)
-        game, qf_winner[bye_seed] = play(1, top, bottom)
+        hi, _ = QUARTERFINAL_DRAW[bye_seed]
+        inputs = (("team", bye_team.team), ("game", f"r1-{hi}"))
+        game, qf_winner[bye_seed] = play(1, f"qf-{bye_seed}", inputs, top, bottom)
         quarters.append(game)
 
     semis, finalists = [], []
-    for a, b in SEMIFINAL_PAIRS:
+    for n, (a, b) in enumerate(SEMIFINAL_PAIRS, 1):
         top, bottom = sorted((qf_winner[a], qf_winner[b]), key=lambda t: t.seed)
-        game, advancing = play(2, top, bottom)
+        inputs = (("game", f"qf-{a}"), ("game", f"qf-{b}"))
+        game, advancing = play(2, f"sf-{n}", inputs, top, bottom)
         semis.append(game)
         finalists.append(advancing)
 
     top, bottom = sorted(finalists, key=lambda t: t.seed)
-    title, champion = play(3, top, bottom)
+    title, champion = play(3, "final", (("game", "sf-1"), ("game", "sf-2")), top, bottom)
 
     return Bracket(
         rounds=[BracketRound(name, games) for name, games in
