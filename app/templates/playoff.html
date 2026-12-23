@@ -10,8 +10,8 @@
     <h2 class="page-title text-3xl sm:text-4xl">{{ season }} Playoff Projection</h2>
     <p class="text-sm text-muted mt-1">
       {% if locked %}
-      The committee's 12-team field. The percentages are for the games still to
-      play, from simulating the bracket {{ "{:,}".format(n_sims) if n_sims else "2,000" }} times.
+      The committee's 12-team field. Games already played are counted; the
+      percentages are for the games still to play, from simulating the bracket {{ "{:,}".format(n_sims) if n_sims else "2,000" }} times.
       {% else %}
       12-team field, seeded by Resume rank, rebuilt in each of 2,000 simulated
       seasons. Every percentage is how often it happens.
@@ -46,25 +46,7 @@
   </div>
 </div>
 
-<div class="mb-8">
-  <h3 class="page-title text-xl mb-3">First Round</h3>
-  <div class="grid gap-3 sm:grid-cols-2">
-    {% for m in first_round %}
-    <div class="retro-card p-3">
-      <p class="text-sm">
-        <span class="font-bold">{{ team_link(m.home.team, lead="#%d"|format(m.home.seed)) }}</span>
-        <span class="text-muted">({{ percent(m.home_win_probability * 100) }})</span>
-      </p>
-      <p class="text-xs text-muted my-1">vs</p>
-      <p class="text-sm">
-        <span class="font-bold">{{ team_link(m.away.team, lead="#%d"|format(m.away.seed)) }}</span>
-        <span class="text-muted">({{ percent((1 - m.home_win_probability) * 100) }})</span>
-      </p>
-    </div>
-    {% endfor %}
-  </div>
-  <p class="text-xs text-muted mt-2">Higher seed hosts. Every round after this is a neutral site.</p>
-</div>
+{% include "_bracket.html" %}
 
 <div class="overflow-x-auto retro-card">
   <table class="stat-table w-full {% if locked %}fit-phone text-xs sm:text-sm{% else %}text-sm{% endif %}">

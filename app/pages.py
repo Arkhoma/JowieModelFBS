@@ -31,7 +31,7 @@ from cfbrank.logos import team_logo_id
 from cfbrank.odds_history import (
     SPARK_HEIGHT, SPARK_WIDTH, load_history, odds_traces,
 )
-from cfbrank.playoff import FIRST_ROUND
+from cfbrank.bracket import build_bracket, cfp_results
 from cfbrank.time_machine import season_snapshot
 
 
@@ -332,8 +332,8 @@ def playoff_context(data) -> dict:
         "odds": data.playoff_odds,
         # True: these are the committee's 12, so "odds of making it" are moot.
         "locked": data.playoff_locked,
-        "first_round": (first_round_matchups(data.playoff_field, data.predictor)
-                        if has_field else []),
+        # Real results where games are played, the model's pick elsewhere.
+        "bracket": bracket_for(data) if has_field else None,
         "bubble": bubble_teams(data) if has_field else [],
         "key_games": key_games(data) if has_field else [],
         "n_sims": n_sims(data),
@@ -409,20 +409,10 @@ def team_game_log(team: str, games: list, remaining: list, predictor) -> list[di
     return entries
 
 
-def first_round_matchups(field: list, predictor) -> list[dict]:
-    """The Round of 12's four concrete games.
-
-    Seeding is already locked in from the current standings, so these are
-    real matchups with a real spread -- unlike the deeper rounds, which
-    depend on who wins here and only exist as simulated odds.
-    """
-    by_seed = {t.seed: t for t in field}
-    matchups = []
-    for hi, lo in FIRST_ROUND:
-        home, away = by_seed[hi], by_seed[lo]
-        prediction = predictor.predict(home.team, away.team, neutral_site=False)
-        matchups.append({
-            "home": home, "away": away,
-            "home_win_probability": prediction.home_win_probability,
-        })
-    return matchups
+def bracket_for(data):
+    """The drawn bracket. Real results only count against the committee's
+    field: a simulated field is a what-if, so nothing in it has been played."""
+    results = (cfp_results(data.playoff_field, data.games)
+               if data.playoff_locked else {})
+    return build_bracket(data.playoff_field, data.playoff_odds,
+                         data.predictor, results)

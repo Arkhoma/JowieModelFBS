@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from cfbrank.cfp_field import load_cfp_field  # noqa: E402
 from cfbrank.ensemble import EFFICIENCY_METRIC, EnsembleModel  # noqa: E402
 from cfbrank.form import season_form  # noqa: E402
+from cfbrank.bracket import cfp_results, winners_only  # noqa: E402
 from cfbrank.epa_ridge import (  # noqa: E402
     build_epa_games, fit_epa_ratings_primed, get_ep_model,
 )
@@ -288,8 +289,10 @@ def _playoff_projection(games, sim, resumes, model, predictor, resume_rank,
     show odds of making the field".
     """
     if committee_field is not None:
+        played = winners_only(cfp_results(committee_field, games))
         return (committee_field,
-                simulate_bracket([committee_field] * sim.n_sims, predictor), None)
+                simulate_bracket([committee_field] * sim.n_sims, predictor,
+                                 results=played), None)
     champions = simulate_conference_champions(conference_of, games, sim)
     ranked_teams, simulated_ranks = simulate_resume_ranks(
         resumes, model, predictor.errors, sim)

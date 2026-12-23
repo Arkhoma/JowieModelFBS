@@ -51,6 +51,7 @@ Notre Dame is recognised by name, not by conference.
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 import numpy as np
@@ -197,12 +198,19 @@ class BracketOdds:
 def simulate_bracket(
     fields: list[list[PlayoffTeam]], predictor: Predictor,
     seed: int = DEFAULT_SEED,
+    results: Mapping[frozenset[str], str] | None = None,
 ) -> BracketOdds:
     """Play out one single-elimination bracket per field in `fields`
     (one per simulated season), game probabilities read straight off this
     same Predictor -- exactly how every other matchup on the site is
     scored, hypothetical or not.
+
+    `results` maps a pair of teams to whoever beat the other in a playoff
+    game that has already been played. Those games are not simulated: the
+    real winner advances every time, so only games still to come are left
+    to chance.
     """
+    results = results or {}
     rng = np.random.default_rng(seed)
     ratings = predictor.model.ratings
     cache: dict[tuple[str, str, bool], float] = {}
@@ -215,6 +223,13 @@ def simulate_bracket(
             else:
                 cache[key] = predictor.predict(home, away, neutral).home_win_probability
         return cache[key]
+
+    def play(home: str, away: str, neutral: bool) -> str:
+        """Who advances: the real winner if the game is done, else a draw."""
+        done = results.get(frozenset((home, away)))
+        if done is not None:
+            return done
+        return home if rng.random() < win_probability(home, away, neutral) else away
 
     made, auto, bye, seed_total = Counter(), Counter(), Counter(), Counter()
     reached_qf, reached_sf = Counter(), Counter()
@@ -230,9 +245,7 @@ def simulate_bracket(
 
         round1 = {}
         for hi, lo in FIRST_ROUND:
-            home, away = by_seed[hi], by_seed[lo]
-            p = win_probability(home, away, neutral=False)
-            round1[hi] = home if rng.random() < p else away
+            round1[hi] = play(by_seed[hi], by_seed[lo], neutral=False)
 
         qf_winner = {}
         for bye_seed, (hi, _lo) in QUARTERFINAL_DRAW.items():
@@ -240,22 +253,19 @@ def simulate_bracket(
             opponent = round1[hi]
             reached_qf[bye_team] += 1
             reached_qf[opponent] += 1
-            p = win_probability(bye_team, opponent, neutral=True)
-            qf_winner[bye_seed] = bye_team if rng.random() < p else opponent
+            qf_winner[bye_seed] = play(bye_team, opponent, neutral=True)
 
         sf_winner = []
         for a, b in SEMIFINAL_PAIRS:
             team_a, team_b = qf_winner[a], qf_winner[b]
             reached_sf[team_a] += 1
             reached_sf[team_b] += 1
-            p = win_probability(team_a, team_b, neutral=True)
-            sf_winner.append(team_a if rng.random() < p else team_b)
+            sf_winner.append(play(team_a, team_b, neutral=True))
 
         champ_a, champ_b = sf_winner
         reached_champ[champ_a] += 1
         reached_champ[champ_b] += 1
-        p = win_probability(champ_a, champ_b, neutral=True)
-        won_title[champ_a if rng.random() < p else champ_b] += 1
+        won_title[play(champ_a, champ_b, neutral=True)] += 1
 
     scale = 100.0 / len(fields)
 

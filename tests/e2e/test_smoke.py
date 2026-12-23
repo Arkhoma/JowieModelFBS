@@ -189,6 +189,23 @@ def test_playoff_tables_fit_a_phone_once_the_field_is_set(browser_page, width):
     assert browser_page.problems == []
 
 
+@pytest.mark.parametrize("width", [360, 1280], ids=["small-phone", "desktop"])
+def test_the_playoff_bracket_is_drawn_and_fits(browser_page, width):
+    """Twelve teams make 4 + 4 + 2 + 1 games, two teams in each, and the
+    tree fits the screen without sideways scrolling (stacked on phones)."""
+    page = browser_page.page
+    page.set_viewport_size({"width": width, "height": 900})
+    browser_page.open(PAGES["playoff"])
+    bracket = page.locator("section[aria-labelledby=bracket-title]")
+    expect(bracket).to_be_visible()
+    rounds = bracket.locator(".bracket-round:not(.bracket-champion)")
+    assert rounds.evaluate_all("els => els.map(e => e.querySelectorAll('.bracket-game').length)") \
+        == [4, 4, 2, 1]
+    assert bracket.locator(".bracket-game:not(.stat-accent) .bracket-team").count() == 22
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    assert browser_page.problems == []
+
+
 def test_the_season_record_fits_a_phone_and_opens_week_by_week(browser_page):
     """The record table once spilled off a phone screen (seven columns)."""
     page = browser_page.page

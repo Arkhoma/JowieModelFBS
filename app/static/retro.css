@@ -298,3 +298,35 @@ select:focus-visible, summary:focus-visible, [role="option"]:focus-visible {
 
 /* Week-by-week record: a label like 'Week 4' must not wrap on a phone. */
 .week-label { white-space: nowrap; }
+
+/* ---- Playoff bracket ---------------------------------------------- */
+/* Phones and tablets: one round after another. Wide screens: the usual
+   left-to-right tree, each round centred against the games that feed it. */
+.bracket { display: flex; flex-direction: column; gap: 1.5rem; }
+.bracket-round { display: flex; flex-direction: column; min-width: 0; }
+.bracket-heading { margin-bottom: .5rem; }
+.bracket-games {
+  display: grid; gap: .75rem; flex: 1;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+}
+.bracket-game { padding: 0; min-width: 0; }
+.bracket-game.is-projected { border-style: dashed; }
+.bracket-team {
+  display: flex; align-items: center; gap: .5rem;
+  padding: .35rem .6rem; border-left: 4px solid transparent;
+}
+.bracket-team + .bracket-team { border-top: 1px solid rgba(28, 26, 23, .2); }
+.bracket-team.is-winner { font-weight: 700; border-left-color: #a3431f; background: #f7f1e3; }
+.bracket-team.is-loser { color: #5f574b; }
+.bracket-name { flex: 1; min-width: 0; }
+.bracket-tail { flex: none; font-size: .8rem; }
+.bracket-foot { padding: .25rem .6rem; border-top: 1px solid rgba(28, 26, 23, .2); }
+.bracket-champion .bracket-game { padding: .75rem; }
+.bracket-champion a { color: inherit; }
+
+@media (min-width: 1024px) {
+  .bracket { flex-direction: row; gap: 1rem; }
+  .bracket-round { flex: 1 1 0; }
+  .bracket-round.bracket-champion { flex: .7 1 0; }
+  .bracket-games { display: flex; flex-direction: column; justify-content: space-around; gap: .75rem; }
+}
